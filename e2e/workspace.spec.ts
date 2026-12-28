@@ -39,6 +39,7 @@ test('agent retrieves, refines and drafts without saving until reviewed, then re
   await page.getByLabel('Purpose').fill('Start with the specification, then test the integration.');
   await capture(page, '03-review');
   await page.getByRole('button', { name: 'Create shelf' }).click();
+  await expect(page.getByRole('button', { name: 'Edit shelf', exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.locator('h1')).toHaveText('Building a browser agent');
   await page.reload();
   await page.getByRole('button', { name: /Building a browser agent/ }).click();

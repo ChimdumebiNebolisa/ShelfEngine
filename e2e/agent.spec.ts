@@ -38,6 +38,7 @@ test('agent preserves the topic and latest limit through refinements and approva
   await expect(review.getByLabel('Shelf name')).toHaveValue('Agentic websites');
   await expect(review.getByLabel('Shelf name')).toBeDisabled();
   await review.getByRole('button', { name: 'Create shelf' }).click();
+  await expect(page.getByRole('button', { name: 'Edit shelf', exact: true })).toBeVisible({ timeout: 30000 });
   await expect(page.locator('h1')).toHaveText('Agentic websites');
   await page.reload();
   await expect(page.locator('nav b')).toHaveText(['Agentic websites']);
