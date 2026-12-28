@@ -1,6 +1,7 @@
+import { useScope } from '../scope';
 import { Download } from 'lucide-react';
 import { Site } from './Results';
-import { Evidence, libraryLabel, OrderButtons, useOrderDrag } from './ReadingList';
+import { Evidence, OrderButtons, useOrderDrag } from './ReadingList';
 import { usable } from '../research';
 import type { Plan } from '../desk';
 import { useEffect, useRef, useState } from 'react';
@@ -24,6 +25,7 @@ interface ReviewProps {
 }
 
 export function Review({ draft, revision, books, shelves, change, approve, cancel, busy, locked, error, back, plan }: ReviewProps) {
+  const { label: libraryLabel } = useScope();
   const { name, purpose, bookmarkIds: ids, shelfId, source } = draft;
   const original = shelves.find(s => s.id === shelfId);
   const removed = original?.bookmarkIds.filter(id => !ids.includes(id)) ?? [];

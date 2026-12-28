@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import { db, libraryRevision, type Bookmark, type Embedding } from '../db';
+import { db as defaultDb, type ShelfDb, libraryRevision, type Bookmark, type Embedding } from '../db';
 import { embedQuery, isCurrentEmbedding } from '../embeddings/embeddingService';
 import { isSafeUrl } from '../import/normalizeUrl';
 import { parseQuery, type ParsedQuery } from './queryParse';
@@ -32,6 +32,7 @@ export interface SearchResult {
 }
 
 export interface SearchOptions {
+  db?: ShelfDb;
   onLexical?: (rows: SearchResult[]) => void;
   onFallback?: (message: string) => void;
   lexicalOnly?: boolean;
@@ -39,9 +40,10 @@ export interface SearchOptions {
   limit?: number;
 }
 
-// Scoped to this document's database. Check the persisted revision even if a
+// Scope cached results to the originating database. Check the persisted revision even if a
 // second window's change notification has not arrived yet.
 interface Snapshot {
+  db: ShelfDb;
   revision: number;
   books: Bookmark[];
   vectors?: Promise<Embedding[]>;
@@ -56,8 +58,10 @@ function discardSnapshot() {
   invalidateMiniIndex();
 }
 
-db.on('close', discardSnapshot);
+defaultDb.on('close', discardSnapshot);
 Dexie.on('storagemutated', parts => {
+  const db = current?.db;
+  if (!db) return;
   const keys = Object.keys(parts);
   if (keys.some(key => key.startsWith('idb://' + db.name + '/bookmarks/'))) discardSnapshot();
   else if (current && keys.some(key => key.startsWith('idb://' + db.name + '/embeddings/'))) {
@@ -65,12 +69,12 @@ Dexie.on('storagemutated', parts => {
   }
 });
 
-async function snapshot(): Promise<Snapshot> {
-  const revision = await libraryRevision();
-  if (current?.revision === revision && !Dexie.currentTransaction) return current;
+async function snapshot(db = defaultDb): Promise<Snapshot> {
+  const revision = await libraryRevision(db);
+  if (current?.db === db && current.revision === revision && !Dexie.currentTransaction) return current;
   const version = generation;
   const books = (await db.bookmarks.toArray()).filter(b => b.id != null && isSafeUrl(b.url));
-  const next = { revision, books };
+  const next = { db, revision, books };
   if (version === generation && !Dexie.currentTransaction) current = next;
   return next;
 }
@@ -78,7 +82,7 @@ async function snapshot(): Promise<Snapshot> {
 async function vectorsFor(source: Snapshot) {
   if (source.vectors) return source.vectors;
   const byId = new Map(source.books.map(b => [b.id!, b]));
-  const pending = db.embeddings.toArray().then(rows =>
+  const pending = source.db.embeddings.toArray().then(rows =>
     rows.filter(e => isCurrentEmbedding(e, byId.get(e.bookmarkId))));
   source.vectors = pending;
   try {
@@ -167,7 +171,7 @@ export async function search(
   const { signal, onLexical, onFallback, lexicalOnly } = options;
   signal?.throwIfAborted();
   const parsed = parseQuery(query);
-  const source = await snapshot();
+  const source = await snapshot(options.db);
   const all = source.books;
   signal?.throwIfAborted();
   const candidates = all.filter(predicate(parsed, filters));

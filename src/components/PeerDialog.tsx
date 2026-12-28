@@ -1,7 +1,8 @@
+import { useScope } from '../scope';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { atlas, declineLookup, findAgents, reviewLookup, topics, type Lookup, type Topic, type Reference } from '../peer';
 import { commitImport, previewSnapshot, type ImportPreview } from '../import/importService';
-import { checkRevision, db } from '../db';
+import { checkRevision } from '../db';
 import { CircleCheck, TriangleAlert, ArrowUpRight } from 'lucide-react';
 import { Site } from './Results';
 import Dialog from './Dialog';
@@ -15,6 +16,7 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
   revision: number;
   undo?: boolean;
 }) {
+  const { db } = useScope();
   const ctrl = useRef<AbortController>();
   const writing = useRef(false);
   const alive = useRef(true);
@@ -54,7 +56,7 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
     tell('Looking up public agents. Stopping cannot recall data already sent.');
     try {
       const result = await findAgents(consent, controller.signal);
-      await checkRevision(revision);
+      await checkRevision(revision, db);
       controller.signal.throwIfAborted();
       record('Agent Atlas returned ' + result.length + ' public references');
       show(result);
@@ -93,8 +95,8 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
     if (!item || busy) return;
     setBusy(true);
     try {
-      const plan = await previewSnapshot([{ title: item.title, url: item.url, folderPath: 'Agent Atlas', addDate: null }]);
-      await checkRevision(revision);
+      const plan = await previewSnapshot([{ title: item.title, url: item.url, folderPath: 'Agent Atlas', addDate: null }], db);
+      await checkRevision(revision, db);
       if (plan.blocked) throw new Error();
       if (alive.current) setPreview(plan);
     } catch { if (alive.current) tell('Unable to preview. Reload and review the public link again.'); }
@@ -106,13 +108,13 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
     setBusy(true);
     let saved = false;
     try {
-      await checkRevision(revision);
+      await checkRevision(revision, db);
       if (!alive.current) return;
       const url = preview.review[0].bookmark.url;
       if (preview.added) { await commitImport(preview); saved = true; }
       const link = await db.bookmarks.where('url').equals(url).first();
       if (!link?.id) throw new Error();
-      await checkRevision(revision + preview.added);
+      await checkRevision(revision + preview.added, db);
       if (!alive.current) return;
       record((saved ? 'Saved public reference · ' : 'Reused saved reference · ') + link.title);
       setPreview(undefined);
@@ -141,7 +143,7 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
         </select></label>
         {items.length ? <button className="outline" disabled={busy} onClick={() => { show([]); select(-1); tell(''); }}>New lookup</button> :
           ctrl.current ? <button className="outline" onClick={stop}>Stop lookup</button> :
-          <button className="primary" onClick={() => confirm(reviewLookup(query, revision))}>Review lookup</button>}
+          <button className="primary" onClick={() => confirm(reviewLookup(query, revision, db))}>Review lookup</button>}
       </div>
       <p role="status">{message || 'Review your topic and give permission before any lookup.'}</p>
       {!!items.length && <>

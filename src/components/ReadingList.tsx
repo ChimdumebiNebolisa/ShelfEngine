@@ -1,13 +1,13 @@
+import { useScope } from '../scope';
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import { ArrowDown, ArrowUp, ListOrdered, X } from 'lucide-react';
 import { availability, nanoOrder, type Availability } from '../nano';
 import { connections, purposeFor, readingOrder, refine, type Link } from '../research';
 import type { ShelfDraft } from '../shelves';
 import type { Plan } from '../desk';
-import { inExtension, isSample, libraryRevision } from '../db';
+import { libraryRevision } from '../db';
 import './planning.css';
 
-export const libraryLabel = inExtension ? 'Extension library' : isSample ? 'Sample library' : 'My library';
 
 interface Props {
   settings?: () => void;
@@ -21,6 +21,7 @@ interface Props {
 }
 
 export default function ReadingList({ books, topic, revision, close, review, plan, remember, settings }: Props) {
+  const { db, label: libraryLabel } = useScope();
   const [baseRevision] = useState(revision);
   const [initial] = useState(() => readingOrder(books));
   const [items, set] = useState(() => {
@@ -104,7 +105,7 @@ export default function ReadingList({ books, topic, revision, close, review, pla
         tell(value == null ? 'Organizing with Gemini Nano · ' + step + ' of ' + items.length : value >= 1 ? 'Download complete. Preparing the model…' : 'Preparing Gemini Nano · ' + Math.round(value * 100) + '%');
       });
       task.signal.throwIfAborted();
-      if (await libraryRevision() !== baseRevision) {
+      if (await libraryRevision(db) !== baseRevision) {
         if (ctrl.current === task) tell('Your library changed. Reopen the planner to use current links.');
         return;
       }

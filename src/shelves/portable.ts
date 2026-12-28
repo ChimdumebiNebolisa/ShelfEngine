@@ -1,4 +1,4 @@
-import { db, type Shelf } from '../db';
+import { db as defaultDb, type Shelf } from '../db';
 import { buildBookmarksHtml } from '../import/exportBookmarks';
 import { isSafeUrl } from '../import/normalizeUrl';
 
@@ -37,7 +37,7 @@ export function parseShelf(text: string): PortableShelf {
   return shelf;
 }
 
-export async function exportShelf(id: string): Promise<{ html: string; json: string }> {
+export async function exportShelf(id: string, db = defaultDb): Promise<{ html: string; json: string }> {
   return db.transaction('r', db.shelves, db.bookmarks, async () => {
     const shelf = await db.shelves.get(id);
     if (!shelf) throw new Error('Shelf no longer exists.');

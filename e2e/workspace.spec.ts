@@ -72,6 +72,10 @@ test('scoped peer call denied first, then real public directory discovery and us
   await input.press('Enter');
   await page.getByText('Add a public agent').click({ timeout: 65000 });
   await page.getByRole('button', {name: 'Review lookup'}).click();
+  const approval = page.getByRole('dialog');
+  await expect(approval.locator('dd small')).toHaveText('https://agent-atlas-phi.vercel.app/api/mcp');
+  await expect(approval.locator('dd').nth(2)).toHaveText('search_directory');
+  await expect(approval.locator('pre')).toHaveText('{"query":"conformance"}');
   await page.getByText('Allow once').click();
   await expect(page.locator('.peer [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
   console.log(calls);

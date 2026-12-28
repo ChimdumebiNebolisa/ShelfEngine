@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Box, ChevronDown, Copy, Settings as Cog, Download, FolderPlus, Globe, Info, Layers, ListOrdered, Laptop, Pencil, Search, Sparkles, Undo2, Upload, X } from 'lucide-react';
+import { BookOpen, Box, CircleQuestionMark, ChevronDown, Copy, Settings as Cog, Download, FolderPlus, Globe, Info, Layers, ListOrdered, Laptop, Pencil, Search, Sparkles, Undo2, Upload, X } from 'lucide-react';
 import { Settings } from './components/Settings';
 import Duplicates from './components/Duplicates';
 import ReadingList, { Evidence } from './components/ReadingList';
 import { duplicateGroups, usable } from './research';
-import { inExtension, isSample } from './db';
+import { inExtension } from './db';
+import { useScope } from './scope';
+import Help from './components/Help';
 import { exportShelf } from './shelves';
 import { useWorkspace, useLibrary, type Library as BookStore } from './useWorkspace';
 import { useDesk, type Navigation } from './desk';
@@ -20,7 +22,6 @@ const tasks = [
   ['Accessibility', 'Make a shelf about web accessibility'],
   ['Async testing', 'Find the resources I saved about testing async code'],
 ];
-const scope = inExtension ? 'Extension library' : isSample ? 'Sample library' : 'My library';
 
 export default function App() {
   const store = useLibrary();
@@ -30,11 +31,28 @@ export default function App() {
 
 function Desk({store}: {store: BookStore}) {
   const { library, ids } = store;
-  const nav = useDesk(library.revision, ids, library.shelves);
+  const { isSample, label: scope, go } = useScope();
+  function switchLibrary(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    close();
+    const anchor = event.currentTarget;
+    if (!anchor.hasAttribute('aria-current')) go(anchor.pathname + anchor.search);
+  }
+  const nav = useDesk(library.revision, ids, library.shelves, isSample);
   const { active, open } = nav;
   const groups = useMemo(() => duplicateGroups(library.books), [library.books]);
   const [modal, show] = useState('');
   const close = () => show('');
+  const helpOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (helpOpen.current && !modal && document.activeElement === document.body) {
+      const fallback = document.querySelector<HTMLButtonElement>('.mobile[aria-label="Open navigation"]');
+      const trigger = document.querySelector<HTMLButtonElement>('.rail .navEnd button');
+      (trigger?.getClientRects().length ? trigger : fallback)?.focus({ preventScroll: true });
+    }
+    helpOpen.current = modal === 'help';
+  }, [modal]);
   const progress = library.indexed + ' of ' + library.books.length + ' indexed';
   const label = library.indexed ? progress : 'Text search ready';
   const navigate = (id?: string) => { open(id ? 'shelf' : 'library', id ? { shelfId: id } : {}); close(); };
@@ -58,17 +76,14 @@ function Desk({store}: {store: BookStore}) {
   function switchMode(agent: boolean) {
     close();
     if (active.agent === agent && (active.kind === 'search' || active.kind === 'library')) return;
-    const existing = nav.desk.tabs.find(t => agent ? t.agent : t.id === active.parent && !t.agent)
+    const existing = nav.desk.tabs.find(t => agent ? t.agent && t.parent === active.id : t.id === active.parent && !t.agent)
       ?? (!agent && nav.desk.tabs.find(t => t.kind === 'library'));
-    if (existing) {
-      if (agent && (active.kind === 'library' || active.kind === 'search')) nav.patch({ parent: active.id }, existing.id);
-      nav.focus(existing.id);
-    }
+    if (existing) nav.focus(existing.id);
     else open('search', { agent, parent: active.id });
   }
   function files() {
     close();
-    if (isSample) location.assign('/import?library=private');
+    if (isSample) go('/import?library=private');
     else open('import');
   }
   const settings = (ai = false) => { close(); open('settings', { topic: ai ? 'ai' : undefined }); };
@@ -81,8 +96,8 @@ function Desk({store}: {store: BookStore}) {
   }
   const rail = <>
     {wide && (inExtension ? <h2>Extension library</h2> : <div className="scope" role="group" aria-label="Choose library">
-      <a aria-current={isSample ? 'page' : undefined} href="/">Sample library</a>
-      <a aria-current={!isSample ? 'page' : undefined} href="/?library=private">My library</a>
+      <a onClick={switchLibrary} aria-current={isSample ? 'page' : undefined} href="/">Sample library</a>
+      <a onClick={switchLibrary} aria-current={!isSample ? 'page' : undefined} href="/?library=private">My library</a>
     </div>)}
     {destination('All bookmarks', Layers, () => navigate(), active.kind === 'library', library.books.length)}
     {wide && <>
@@ -110,7 +125,11 @@ function Desk({store}: {store: BookStore}) {
       requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('main .planLink')?.click());
     }, !!active.planning)}
     {destination('Possible duplicates', Copy, () => show('duplicates'), false, groups.length || undefined)}
-    <div className="navEnd"><a className={'dest' + (active.kind === 'settings' ? ' here' : '')} title="Settings"
+    <div className="navEnd">
+      <button className="dest" aria-haspopup="dialog" aria-expanded={modal === 'help'} onClick={() => show('help')}>
+        <CircleQuestionMark /><span className="destLabel">Help &amp; getting started</span>
+      </button>
+      <a className={'dest' + (active.kind === 'settings' ? ' here' : '')} title="Settings"
       aria-current={active.kind === 'settings' ? 'page' : undefined} href={isSample || inExtension ? '?view=settings' : '?library=private&view=settings'}
       onClick={event => {
         if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -123,6 +142,7 @@ function Desk({store}: {store: BookStore}) {
     <Pane key={active.id} store={store} nav={nav} groups={groups} modal={modal} show={show} imported={imported}
       label={label} files={files} switchMode={switchMode} settings={settings} />
     {modal === 'menu' && <Dialog title="ShelfEngine" close={close}><nav className="drawer">{rail}</nav></Dialog>}
+    {modal === 'help' && <Help close={close} />}
     {modal === 'index' && <IndexDialog progress={progress} refresh={store.refresh} close={close} />}
     {modal === 'chrome' && inExtension && <ChromeDialog undo={!!library.undo} close={close} refresh={imported} />}
   </div>;
@@ -133,13 +153,20 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
   store: BookStore; nav: Navigation; groups: ReturnType<typeof duplicateGroups>; modal: string;
   show: (name: string) => void; imported: () => Promise<void>;
 }) {
-  const { active: t, patch, open } = nav;
+  const { isSample, label: scope, go } = useScope();
+  const { active, patch, open } = nav;
   const { library, byId } = store;
   const w = useWorkspace(nav, store);
+  const t = w.pending ? { ...active, ...w.pending, proposal: undefined } : active;
   const { selected, history, agent, proposal, text, activity } = t;
   const shelf = library.shelves.find(s => s.id === t.shelfId);
   const [discard, warn] = useState(false);
   const [data, setData] = useState<{ json: string; html: string }>();
+  // A running task can reach review while a guide is open. Replace the guide
+  // before mounting the approval so a single Escape only dismisses that review.
+  useLayoutEffect(() => {
+    if ((w.draft || data) && modal) show('');
+  }, [w.draft, data, modal]);
   const planTrigger = useRef<HTMLButtonElement>(null);
   const [modes, reveal] = useState(false);
   const modeTrigger = useRef<HTMLButtonElement>(null);
@@ -148,6 +175,13 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
   const close = () => show('');
   const write = (text: string) => patch({ text });
   useLayoutEffect(() => {
+    if (nav.returnPlanFocus.current === t.id) {
+      nav.returnPlanFocus.current = undefined;
+      if (planTrigger.current && !planTrigger.current.disabled && planTrigger.current.getClientRects().length) {
+        planTrigger.current.focus({ preventScroll: true });
+        return;
+      }
+    }
     if (document.activeElement?.getAttribute('role') === 'tab') return;
     if (t.planning) return;
     if (t.kind === 'search' && !t.rows) input.current?.focus();
@@ -195,18 +229,18 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
   function reset(mode = agent) {
     w.cancel(); w.setError('');
     patch({ agent: mode, text: '', history: [], rows: undefined, filter: {}, query: '', selected: [], restoreSearch: false,
-      proposal: undefined, activity: [], scroll: 0, limit: 40 });
+      proposal: undefined, status: undefined, activity: [], scroll: 0, limit: 40 });
   }
   function submit() {
     if (agent && (!text.trim() || w.busy)) return;
     if ((t.kind === 'library' && !selected.length && !t.rows) || shelf) {
-      open('search', { agent, launch: text, text, query: text, filter: t.filter });
+      open('search', { agent, launch: text, text, filter: t.filter });
       write('');
     } else void w.run(text);
   }
   async function preview() {
     if (!shelf) return;
-    try { setData(await exportShelf(shelf.id)); }
+    try { setData(await exportShelf(shelf.id, store.db)); }
     catch (e) { w.setError((e as Error).message); }
   }
   const pinned = (t.pinned ?? []).flatMap(id => byId.get(id) ?? []).filter(usable);
@@ -248,6 +282,7 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
   const leave = () => nav.close(t, true);
   return <main ref={scroll} tabIndex={-1} onScroll={e => patch({ scroll: e.currentTarget.scrollTop })} aria-label={scope}>
     {(store.problem || nav.notice) && <div className="warning">{store.problem || nav.notice}<button onClick={() => nav.say('')}>Dismiss</button></div>}
+    {nav.showUndo && <div className="warning" role="status">Last shelf change undone.<button onClick={() => nav.reportUndo(undefined)}>Dismiss</button></div>}
     {t.kind === 'settings' ? <Settings scope={scope} index={label} open={show} files={files} ai={t.topic === 'ai'} /> :
     t.kind === 'review' && t.draft ? !discard && <Review draft={t.draft} plan={t.plan} books={byId} shelves={library.shelves} busy={w.saving} locked={false}
       revision={library.revision} error={w.error} change={draft => { w.setError(''); patch({draft}); }} approve={w.approve} back={() => {
@@ -264,7 +299,7 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
           patch(returnTo,source.id); leave();
         } else open('search', returnTo, true);
       }} cancel={() => warn(true)} /> :
-    t.kind === 'import' && !isSample ? <ImportDialog undo={!!library.undo} refresh={imported} close={leave} sample={inExtension ? undefined : () => location.assign('/')} /> :
+    t.kind === 'import' && !isSample ? <ImportDialog undo={!!library.undo} refresh={imported} close={leave} sample={inExtension ? undefined : () => go('/')} /> :
     t.kind === 'peer' && isSample ? <PeerDialog undo={!!library.undo} key={library.revision} close={() => {
       if (t.parent) patch({activity:[...activity,'Closed directory. Any further lookup needs fresh approval.']},t.parent);
       leave();
@@ -329,7 +364,7 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
           </> : <>
             <div className="resultsHead">
               <h1>{t.rows ? proposal?.name || (agent ? (w.busy ? 'Searching the sample…' : 'Sample results') : t.query || 'Filtered bookmarks') : agent ? 'Sample library' : 'All bookmarks'}</h1>
-              <span className="count">{rows.length} {t.rows ? 'matching' : 'saved'} {rows.length === 1 ? 'link' : 'links'}</span>
+              {!w.busy && !w.error && <span className="count">{rows.length} {t.rows ? 'matching' : 'saved'} {rows.length === 1 ? 'link' : 'links'}</span>}
               <div className="actions">
                 {t.rows && <button className="outline" onClick={() => reset()}><X />Reset</button>}
                 {!agent && <Filters filters={t.filter} set={filter => { void w.run(text,filter); }} books={library.books} />}
@@ -355,18 +390,18 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
           </>}
           <div role="status">{w.status}</div>
           {w.error && !w.draft && <p role="alert">{w.error}</p>}
-          {!rows.length && !w.busy && <section className="empty">
+          {!rows.length && !w.busy && !w.error && <section className="empty">
             <BookOpen /><h2>{library.books.length ? 'No matching links' : 'Your library is empty'}</h2>
             {library.books.length ? <p>Try fewer words or reset the filters.</p> : <>
               <p>{inExtension ? 'Save a page from the toolbar or preview a snapshot of your Chrome bookmarks.' : 'Import a browser bookmark file or a ShelfEngine shelf to search on this device.'}</p>
               <button className="primary" onClick={() => inExtension ? show('chrome') : open('import')}>{inExtension ? 'Preview Chrome bookmarks' : 'Import bookmarks'}</button>
-              {!inExtension && !isSample && <a href="/">Try the sample library</a>}
+              {!inExtension && !isSample && <a href="/" onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) { e.preventDefault(); go('/'); } }}>Try the sample library</a>}
             </>}
           </section>}
           <Results ordered={!!shelf} rows={rows} selected={selected} toggle={w.toggle} pageSize={t.limit} more={() => patch({limit: t.limit + 40})}
             browsing={!t.rows || !!shelf} />
         </section>
-        {planner && !discard && !modal && !w.draft && !data && <PlanHost close={stopPlan}>{planner}</PlanHost>}
+        {planner && !discard && (!modal || modal === 'help') && !w.draft && !data && <PlanHost close={stopPlan} suspended={modal === 'help'}>{planner}</PlanHost>}
       </div>
       {!!selected.length ? <div className="selection">
         <button className="icon" aria-label="Clear selection" onClick={() => w.select([])}><X /></button>
@@ -384,7 +419,10 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
       <footer><button onClick={() => warn(false)}>Keep editing</button>
         <button className="primary" onClick={() => {
           if (t.kind !== 'review') { stopPlan(); return; }
-          if (t.parent) patch({ planning:false, sheet:false, plan:undefined }, t.parent);
+          if (t.parent && nav.desk.tabs.some(v => v.id === t.parent)) {
+            nav.returnPlanFocus.current = t.parent;
+            patch({ planning:false, sheet:false, plan:undefined, pinned:undefined }, t.parent);
+          }
           leave();
         }}>Discard draft</button></footer>
     </Dialog>}
@@ -408,15 +446,18 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
       <p>Restore the state before the last change to “{shelf.name}”. If this was a new shelf, it will disappear. Bookmarks stay in your library.</p>
       <footer><button onClick={close}>Cancel</button><button className="primary" onClick={() => { close(); void w.undo(); }}>Undo change</button></footer>
     </Dialog>}
-    {w.draft && <Review draft={w.draft} books={byId} shelves={library.shelves} busy={w.saving} locked={w.locked}
+    {w.draft && !modal && <Review draft={w.draft} books={byId} shelves={library.shelves} busy={w.saving} locked={w.locked}
       revision={library.revision} error={w.error} change={draft => { w.setError(''); w.setDraft(draft); }} approve={w.approve} cancel={w.decline} />}
-    {data && <ExportDialog data={data} close={() => setData(undefined)} />}
+    {data && !modal && <ExportDialog data={data} close={() => setData(undefined)} />}
   </main>;
 }
 
-function PlanHost({ children, close }: { children: React.ReactNode; close: () => void }) {
+function PlanHost({ children, close, suspended }: { children: React.ReactNode; close: () => void; suspended: boolean }) {
+  const resume = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
+    // Keep planner inputs mounted, but never open a second modal over Help on resize.
+    if (suspended) { resume.current = true; return; }
     const element = dialog.current!;
     const compact = matchMedia('(max-width: 1100px)');
     const update = () => {
@@ -425,13 +466,15 @@ function PlanHost({ children, close }: { children: React.ReactNode; close: () =>
       element.close();
       if (compact.matches) element.showModal();
       else element.show();
-      if (within) previous.focus({preventScroll:true});
+      if (resume.current && !compact.matches && previous instanceof HTMLElement) previous.focus({preventScroll:true});
+      else if (within) previous.focus({preventScroll:true});
       else element.querySelector('input')?.focus({preventScroll:true});
     };
     update();
+    resume.current = false;
     compact.addEventListener('change', update);
     return () => { compact.removeEventListener('change', update); element.close(); };
-  }, []);
+  }, [suspended]);
   return <dialog className="planHost" ref={dialog} aria-label="Plan a reading list"
     onCancel={e => { e.preventDefault(); close(); }}>{children}</dialog>;
 }

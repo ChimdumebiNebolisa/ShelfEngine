@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { inExtension, isSample, type Shelf } from './db';
 import type { SearchFilters } from './search/searchService';
 import type { ShelfDraft } from './shelves';
@@ -12,7 +12,7 @@ export type Plan = {
 export type Tab = {
   id: string; kind: Kind; shelfId?: string; parent?: string; agent: boolean;
   text: string; query: string; filter: SearchFilters; sort?: 'title' | 'original';
-  restoreSearch?: boolean;
+  restoreSearch?: boolean; status?: string;
   rows?: { id: number; why: string }[]; selected: number[]; scroll: number; limit: number;
   history: { message: string; reply: string }[]; activity: string[]; proposal?: ShelfDraft;
   draft?: ShelfDraft; pinned?: number[]; plan?: Plan; planning?: boolean; sheet?: boolean; launch?: string; topic?: string;
@@ -24,6 +24,11 @@ export const sessionKey = 'shelfengine:tabs:v1:' + scope;
 const max = 12;
 const savedResultLimit = 5000;
 const ttl = 7 * 86400000;
+
+// Never serialize model turns, activity, pending work, or consent. Only a live
+// sample tab restored in this document may recover its completed response.
+type Completed = Pick<Tab, 'id' | 'revision' | 'history' | 'query' | 'rows' | 'proposal' | 'status' | 'activity'>;
+let completed: Completed[] = [];
 
 export function tab(kind: Kind, revision: number, init: Partial<Tab> = {}): Tab {
   return { kind, id: crypto.randomUUID(), revision, agent: false,
@@ -44,8 +49,8 @@ export function fresh(revision: number) {
   const home = tab('library', revision);
   return { tabs: [home], current: home.id };
 }
-export function encode(desk: Desk, stamp: string) {
-  // Only references to bookmarks, never copies of their contents. Agent turns and grants expire on navigation.
+export function encode(desk: Desk, stamp: string, namespace = scope) {
+  // Only references to bookmarks, never copies of their contents. Agent turns never enter storage.
   const tabs = desk.tabs.map(t => ({
     id: t.id, kind: t.kind, shelfId: t.shelfId, revision: t.revision, parent: t.parent,
     scroll: t.scroll, limit: t.limit, selected: t.selected, agent: t.agent, sort: t.sort,
@@ -56,7 +61,7 @@ export function encode(desk: Desk, stamp: string) {
     draft: t.kind === 'review' ? t.draft : undefined,
     pinned: t.pinned, plan: t.plan && { ...t.plan, notes: [] }, planning: t.planning, sheet: t.sheet,
   }));
-  return JSON.stringify({ v: 1, scope, stamp, at: Date.now(), current: desk.current, tabs });
+  return JSON.stringify({ v: 1, scope: namespace, stamp, at: Date.now(), current: desk.current, tabs });
 }
 function string(x: unknown, n: number): x is string { return typeof x === 'string' && x.length <= n; }
 function validIds(ids: unknown, books: Set<number>, bound = 100): ids is number[] {
@@ -76,7 +81,9 @@ function readDraft(d: ShelfDraft | undefined, revision: number, books: Set<numbe
   return { name, purpose, baseRevision, bookmarkIds, source, shelfId, orderSource };
 }
 
-export function restore(raw: string | null, revision: number, books: Set<number>, shelves: Shelf[]): Desk {
+export function restore(raw: string | null, revision: number, books: Set<number>, shelves: Shelf[], sample = isSample): Desk {
+  const isSample = !inExtension && sample;
+  const scope = inExtension ? 'extension' : isSample ? 'sample' : 'private';
   if (!raw || raw.length > 2e6) return fresh(revision);
   try {
     const obj = JSON.parse(raw);
@@ -146,7 +153,12 @@ export function restore(raw: string | null, revision: number, books: Set<number>
 }
 export type TabPatch = Partial<Tab> | ((t: Tab) => Partial<Tab>);
 
-export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
+export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[], isSample: boolean) {
+  const scope = inExtension ? 'extension' : isSample ? 'sample' : 'private';
+  const sessionKey = 'shelfengine:tabs:v1:' + scope;
+  const returnPlanFocus = useRef<string>();
+  const [undone, reportUndo] = useState<{ owner: string; revision: number }>();
+  const flush = useRef<() => void>();
   const previous = useRef<string | null>(null);
   const localOnly = useRef(false);
   const closed = useRef<Tab>();
@@ -156,7 +168,12 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     let isolated: string | null = null;
     try { isolated = sessionStorage.getItem(sessionKey); } catch { /* no window storage */ }
     localOnly.current = !!isolated;
-    const saved = restore(isolated ?? previous.current, revision, ids, shelves);
+    const saved = restore(isolated ?? previous.current, revision, ids, shelves, isSample);
+    if (isSample) for (const t of saved.tabs) {
+      if (!t.agent) continue;
+      const turn = completed.find(v => v.id === t.id && v.revision === revision);
+      if (turn && turn.rows?.every(row => ids.has(row.id))) Object.assign(t, turn);
+    }
     const add = (t: Tab) => {
       if (!saved.tabs.includes(t)) {
         if (saved.tabs.length >= max) {
@@ -192,12 +209,16 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     if (inExtension && location.hash.startsWith('#capture=')) window.history.replaceState(null, '', location.pathname);
     if (!isSample && location.pathname === '/import') window.history.replaceState(null, '', '/?library=private');
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => () => flush.current?.(), []);
+  useLayoutEffect(() => {
+    if (isSample) completed = desk.tabs.filter(t => t.agent && t.rows && (t.history.length || t.status))
+      .map(({ id, revision, history, query, rows, proposal, status, activity }) =>
+        ({ id, revision, history, query, rows, proposal, status, activity }));
     // Don't let an old, background browser window overwrite a newer session.
     const persist = () => {
       try {
         const current = localStorage.getItem(sessionKey);
-        const next = encode(desk, crypto.randomUUID());
+        const next = encode(desk, crypto.randomUUID(), scope);
         if (localOnly.current || current !== previous.current) {
           sessionStorage.setItem(sessionKey, next);
           localOnly.current = true;
@@ -208,6 +229,7 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
         previous.current = next;
       } catch { say('Tab storage unavailable. Keep this window open to preserve your drafts.'); }
     };
+    flush.current = persist;
     const timer = window.setTimeout(persist, 120);
     window.addEventListener('pagehide', persist);
     return () => { window.clearTimeout(timer); window.removeEventListener('pagehide', persist); };
@@ -227,7 +249,7 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     set(old => old.tabs.some(t => t.id === id) ? { ...old, current: id } : old);
   }
   function close(t: Tab, discard = false) {
-    if (!discard && t.kind !== 'review' && t.kind !== 'peer') closed.current = t;
+    if (!discard && !t.agent && t.kind !== 'review' && t.kind !== 'peer') closed.current = t;
     set(old => {
       const tabs = old.tabs.filter(item => item.id !== t.id);
       if (!tabs.length) return fresh(revision);
@@ -247,13 +269,15 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
   }
   // A shelf-only write doesn't change search results. Keep drafts bound to their original snapshot.
   function advance(next: number) {
+    reportUndo(undefined);
     set(old => ({ ...old, tabs: old.tabs.map(t => t.revision === next - 1 && t.kind !== 'review' && t.kind !== 'peer'
-      ? { ...t, revision: next, proposal: undefined, ...(t.id === active.id ? { selected: [] } : {}),
+      ? { ...t, revision: next, proposal: undefined,
           ...(active.kind === 'review' && t.id === active.parent ? { plan: undefined, planning: false, sheet: false, pinned: undefined } : {}) }
       : t) }));
   }
   function reset() {
     closed.current = undefined;
+    if (isSample) completed = [];
     try {
       sessionStorage.removeItem(sessionKey);
       if (!localOnly.current) { localStorage.removeItem(sessionKey); previous.current = null; }
@@ -266,6 +290,7 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     if (t.revision === revision && (!t.shelfId || shelves.some(s => s.id === t.shelfId))) open(t.kind, t);
     else say('The library changed. Open a new search instead.');
   }
-  return { desk, active, patch, focus, close, open, advance, reset, notice, say, reopen, canReopen: !!closed.current };
+  return { desk, active, patch, focus, close, open, advance, reset, notice, say, reportUndo, returnPlanFocus,
+    showUndo: undone?.owner === active.id && undone.revision === revision, reopen, canReopen: !!closed.current };
 }
 export type Navigation = ReturnType<typeof useDesk>;

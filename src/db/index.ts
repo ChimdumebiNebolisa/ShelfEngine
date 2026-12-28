@@ -56,7 +56,7 @@ export class ShelfDb extends Dexie {
   shelves!: EntityTable<Shelf, 'id'>;
   state!: EntityTable<Library, 'id'>;
 
-  constructor(sample: boolean) {
+  constructor(readonly sample: boolean) {
     super(sample ? 'ShelfEngine-sample' : 'ShelfEngine');
     this.version(1).stores({
       bookmarks: '++id, &url, folderPath, domain, addDate, createdAt',
@@ -74,12 +74,12 @@ export const inExtension = globalThis.location?.protocol === 'chrome-extension:'
 export const isSample = !inExtension && new URLSearchParams(globalThis.location?.search).get('library') !== 'private';
 export const db = new ShelfDb(isSample);
 
-export async function libraryRevision(): Promise<number> {
-  return (await db.state.get('library'))?.revision ?? 0;
+export async function libraryRevision(database = db): Promise<number> {
+  return (await database.state.get('library'))?.revision ?? 0;
 }
 
-export async function checkRevision(expected: number): Promise<void> {
-  if ((await libraryRevision()) !== expected) {
+export async function checkRevision(expected: number, database = db): Promise<void> {
+  if ((await libraryRevision(database)) !== expected) {
     throw new Error('Your library changed. Review the latest links before saving.');
   }
 }

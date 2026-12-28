@@ -1,11 +1,13 @@
+import { useScope } from '../scope';
 import { useEffect, useRef, useState } from 'react';
 import { Database, ShieldCheck, Sparkles, Upload } from 'lucide-react';
-import { inExtension, isSample } from '../db';
+import { inExtension } from '../db';
 import { availability, prepareNano, type Availability } from '../nano';
 
 export function Settings({ scope, index, open, files, ai }: {
   scope: string; index: string; open: (name: string) => void; files: () => void; ai: boolean;
 }) {
+  const { isSample } = useScope();
   const [section, choose] = useState(ai ? 1 : 0);
   const [status, set] = useState<Availability>();
   const [message, report] = useState('');
@@ -78,7 +80,7 @@ export function Settings({ scope, index, open, files, ai }: {
         </>}
         {section === 3 && <>
           <p>The sample, My library and the extension have separate stores. Transfer shelves manually with JSON. Opening a link visits that site.</p>
-          {isSample && <p>Only submitted sample questions use the public model. A directory lookup needs its own approval.</p>}
+          {isSample && <p>Submitted sample questions and approved public directory lookups use ShelfEngine’s model. Each lookup also sends the reviewed query to Agent Atlas with your one-time approval.</p>}
           <p>Searches, filters and unapproved drafts can stay in this browser for seven days after last use. Use New tab → Reset tab session to forget them without removing saved links.</p>
         </>}
       </div>

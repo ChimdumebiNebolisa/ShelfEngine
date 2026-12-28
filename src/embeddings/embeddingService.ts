@@ -1,4 +1,4 @@
-import { db, type Bookmark, type Embedding } from '../db';
+import { db as defaultDb, type Bookmark, type Embedding } from '../db';
 import { isSafeUrl } from '../import/normalizeUrl';
 import { MODEL_VERSION, DIMENSIONS } from './model';
 
@@ -53,7 +53,7 @@ function embed(worker: Worker, texts: string[], timeout: number, signal?: AbortS
   });
 }
 
-async function saveBatch(batch: Bookmark[], vectors: number[][], signal?: AbortSignal) {
+async function saveBatch(batch: Bookmark[], vectors: number[][], signal?: AbortSignal, db = defaultDb) {
   await db.transaction('rw', db.bookmarks, db.embeddings, async () => {
     const ids = batch.map(b => b.id!);
     const current = await db.bookmarks.bulkGet(ids);
@@ -74,7 +74,7 @@ async function saveBatch(batch: Bookmark[], vectors: number[][], signal?: AbortS
   });
 }
 
-async function indexStatus() {
+async function indexStatus(db = defaultDb) {
   const [rows, existing] = await Promise.all([db.bookmarks.toArray(), db.embeddings.toArray()]);
   const bookmarks = rows.filter(b => b.id != null && isSafeUrl(b.url));
   const byId = new Map(existing.map(e => [e.bookmarkId, e]));
@@ -85,12 +85,12 @@ async function indexStatus() {
   return { total: bookmarks.length, pending };
 }
 
-export async function getEmbeddingStats(): Promise<{ total: number; withEmbedding: number }> {
-  const { total, pending } = await indexStatus();
+export async function getEmbeddingStats(db = defaultDb): Promise<{ total: number; withEmbedding: number }> {
+  const { total, pending } = await indexStatus(db);
   return { total, withEmbedding: total - pending.length };
 }
 
-export async function buildIndex(onProgress?: (p: IndexingProgress) => void, signal?: AbortSignal):
+export async function buildIndex(onProgress?: (p: IndexingProgress) => void, signal?: AbortSignal, db = defaultDb):
   Promise<{ indexed: number; error: string | null }> {
   let total = 0;
   let pending: Bookmark[] = [];
@@ -99,7 +99,7 @@ export async function buildIndex(onProgress?: (p: IndexingProgress) => void, sig
   const progress = (error: string | null) => onProgress?.({ done: total - pending.length + indexed, total, error });
   try {
     signal?.throwIfAborted();
-    ({ total, pending } = await indexStatus());
+    ({ total, pending } = await indexStatus(db));
     signal?.throwIfAborted();
     progress(null);
     if (pending.length) worker = newWorker();
@@ -110,7 +110,7 @@ export async function buildIndex(onProgress?: (p: IndexingProgress) => void, sig
       const texts = batch.map(embeddingText);
       const unique = [...new Set(texts)];
       const vectors = await embed(worker!, unique, 90_000, signal);
-      await saveBatch(batch, texts.map(text => vectors[unique.indexOf(text)]), signal);
+      await saveBatch(batch, texts.map(text => vectors[unique.indexOf(text)]), signal, db);
       indexed += batch.length;
       progress(null);
     }

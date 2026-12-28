@@ -1,5 +1,5 @@
 import { loadEngine } from './agent/run';
-import { checkRevision, isSample } from './db';
+import { checkRevision, db as defaultDb, type ShelfDb } from './db';
 
 export const atlas = 'https://agent-atlas-phi.vercel.app';
 const endpoint = atlas + '/api/mcp';
@@ -70,16 +70,16 @@ export function checkPeer(manifest: any, graph: any) {
       tools: [{ url: endpoint, tools: ['search_directory'] }] }], max_steps: 2 };
 }
 
-const pending = new WeakSet<Lookup>();
+const pending = new WeakMap<Lookup, ShelfDb>();
 export type Lookup = Readonly<{
   endpoint: string; tool: 'search_directory'; args: Readonly<{ query: Topic }>; revision: number; expires: number;
 }>;
 
-export function reviewLookup(query: Topic, revision: number): Lookup {
-  if (!isSample || !topics.includes(query) || !Number.isSafeInteger(revision) || revision < 0) throw new Error('Permission required.');
+export function reviewLookup(query: Topic, revision: number, db = defaultDb): Lookup {
+  if (!db.sample || !topics.includes(query) || !Number.isSafeInteger(revision) || revision < 0) throw new Error('Permission required.');
   const request = Object.freeze({ endpoint, tool: 'search_directory' as const, args: Object.freeze({ query }),
     revision, expires: Date.now() + 5 * 60_000 });
-  pending.add(request);
+  pending.set(request, db);
   return request;
 }
 
@@ -89,13 +89,14 @@ export function declineLookup(request: Lookup) {
 
 // Called only by the approval button. Consume before awaiting anything, even on cancellation or failure.
 export async function findAgents(request: Lookup, cancel: AbortSignal): Promise<Reference[]> {
-  if (!isSample || !pending.delete(request) || Date.now() >= request.expires) throw new Error('Permission required.');
+  const db = pending.get(request);
+  if (!db?.sample || !pending.delete(request) || Date.now() >= request.expires) throw new Error('Permission required.');
   const payload = request.args;
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(45000)]);
   signal.throwIfAborted();
-  await checkRevision(request.revision);
+  await checkRevision(request.revision, db);
   const engine = await loadEngine(signal);
-  await checkRevision(request.revision);
+  await checkRevision(request.revision, db);
   if (Date.now() >= request.expires) throw new Error('Permission required.');
   if (!engine.top.manifest.allowed_peers.includes(atlas)) reject();
   const manifest = await read('/agent-manifest.json', signal);
@@ -144,7 +145,7 @@ export async function findAgents(request: Lookup, cancel: AbortSignal): Promise<
       async callTool(name: string, args: unknown) {
         if (used || name !== request.tool || JSON.stringify(args) !== JSON.stringify(payload)) reject();
         used = true;
-        await checkRevision(request.revision);
+        await checkRevision(request.revision, db);
         signal.throwIfAborted();
         const reply = await rpc('tools/call', { name, arguments: payload });
         if (reply.isError || reply.content?.length !== 1 || reply.content[0].type !== 'text') reject();

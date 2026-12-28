@@ -114,6 +114,26 @@ async function checkQuiet(run) {
   expect(granted.origins).toEqual([]);
 }
 
+test('fresh installed workspace offers local Help without external actions', async () => {
+  const { context, workspace, network, errors } = await launch();
+  try {
+    const trigger = button(workspace, 'Help & getting started');
+    const before = network.slice();
+    await trigger.focus();
+    await workspace.keyboard.press('Enter');
+    const dialog = workspace.getByRole('dialog', { name: 'Getting started' });
+    await expect(dialog.locator('summary')).toHaveCount(3);
+    await expect(dialog).not.toContainText(/public|sample|Ask the agent/i);
+    for (const guide of await dialog.locator('summary').all()) await guide.click();
+    await capture(workspace, 'fresh-native-help');
+    await workspace.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(network).toEqual(before);
+    expect(errors).toEqual([]);
+    expect(await library(workspace)).toEqual([]);
+  } finally { await context.close(); }
+});
+
 test('installed declaration has no automatic access to bookmarks or hosts', async () => {
   const manifest = JSON.parse(await readFile(path.join(extension, 'manifest.json'), 'utf8'));
   expect(manifest.manifest_version).toBe(3);

@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useScope } from '../scope';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Box, ChevronDown, Download, File, Info, Monitor, Search, Upload } from 'lucide-react';
 import { backupHtml, commitImport, previewImport, type ImportMode, type ImportPreview } from '../import/importService';
 import { buildIndex } from '../embeddings/embeddingService';
-import { inExtension, isSample } from '../db';
+import { inExtension } from '../db';
 import { chromeSnapshot } from '../import/chrome';
 import { Site } from './Results';
 import Dialog, { download } from './Dialog';
@@ -65,6 +66,7 @@ function Review({ plan, chrome = false }: { plan: ImportPreview; chrome?: boolea
 }
 
 export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?: () => void }) {
+  const { db } = useScope();
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<ImportPreview>();
   const [mode, setMode] = useState<ImportMode>('merge');
@@ -88,12 +90,12 @@ export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?
     confirm(false);
     backedUp(false);
     void act('Reading file…', async () => {
-      setPreview(await previewImport(next, mode));
+      setPreview(await previewImport(next, mode, db));
     });
   }
   function saveBackup() {
     void act('Preparing backup…', async () => {
-      download(await backupHtml(), 'bookmarks.html');
+      download(await backupHtml(db), 'bookmarks.html');
       backedUp(true);
     });
   }
@@ -183,15 +185,17 @@ export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?
 }
 
 export function IndexDialog({ close, refresh, progress }: Props & { progress: string }) {
+  const { db, isSample } = useScope();
   const [status, setStatus] = useState('');
   const [working, setWorking] = useState(false);
   const ctrl = useRef<AbortController>();
+  useLayoutEffect(() => () => ctrl.current?.abort(), []);
   async function index() {
     ctrl.current = new AbortController();
     setWorking(true);
     setStatus('Preparing the local model…');
     try {
-      const result = await buildIndex(p => setStatus(p.done + ' of ' + p.total + ' processed'), ctrl.current.signal);
+      const result = await buildIndex(p => setStatus(p.done + ' of ' + p.total + ' processed'), ctrl.current.signal, db);
       setStatus(result.error || 'Index ready.');
     } catch { setStatus('Indexing unavailable. Text search still works.'); }
     finally { setWorking(false); await refresh(); }

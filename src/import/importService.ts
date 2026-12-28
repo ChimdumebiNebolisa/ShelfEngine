@@ -1,4 +1,4 @@
-import { db, checkRevision, isSample, libraryRevision, type Bookmark } from '../db';
+import { db as defaultDb, checkRevision, type ShelfDb, libraryRevision, type Bookmark } from '../db';
 import { invalidateMiniIndex } from '../search/miniIndex';
 import { parseShelf } from '../shelves/portable';
 import { buildBookmarksHtml } from './exportBookmarks';
@@ -34,6 +34,7 @@ export interface ImportPreview {
 }
 
 interface Plan {
+  db: ShelfDb;
   revision: number;
   removeIds: number[];
   shelf?: { name: string; purpose: string; urls: string[]; provenance: ReturnType<typeof parseShelf>['provenance'] };
@@ -51,21 +52,21 @@ function uniqueName(name: string, existing: string[]): string {
   return candidate;
 }
 
-export async function previewImport(input: string | File, mode: ImportMode = 'merge'): Promise<ImportPreview> {
+export async function previewImport(input: string | File, mode: ImportMode = 'merge', db = defaultDb): Promise<ImportPreview> {
   if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid import mode.');
   if (typeof input !== 'string') {
     if (!/\.(html?|json)$/i.test(input.name)) throw new Error('Choose a browser HTML export or a ShelfEngine shelf JSON file.');
     const json = /\.json$/i.test(input.name);
     if (input.size > importLimit) {
       if (json) throw new Error('Choose a file no larger than 12 MB.');
-      return previewRows(await readLargeBackup(input), mode);
+      return previewRows(db, await readLargeBackup(input), mode);
     }
     const text = await input.text();
     if (json && !text.trimStart().startsWith('{')) throw new Error('Invalid shelf file. Choose a ShelfEngine JSON export.');
     input = text;
   }
   const text = input;
-  if (text.length > 16 * 1024 * 1024) return previewRows(await readLargeBackup(new Blob([text])), mode);
+  if (text.length > 16 * 1024 * 1024) return previewRows(db, await readLargeBackup(new Blob([text])), mode);
   const trimmed = text.trimStart();
   let shelf;
   try { if (trimmed.startsWith('{') || trimmed.startsWith('[')) shelf = parseShelf(trimmed); }
@@ -77,16 +78,16 @@ export async function previewImport(input: string | File, mode: ImportMode = 'me
   const rows: ParsedBookmark[] = shelf
     ? shelf.links.map(link => ({ ...link, folderPath: '', addDate: null }))
     : parseBookmarksHtml(text);
-  return previewRows(rows, mode, shelf);
+  return previewRows(db, rows, mode, shelf);
 }
 
-export function previewSnapshot(rows: ParsedBookmark[]) {
-  return previewRows(rows, 'merge');
+export function previewSnapshot(rows: ParsedBookmark[], db = defaultDb) {
+  return previewRows(db, rows, 'merge');
 }
 
-async function previewRows(rows: ParsedBookmark[], mode: ImportMode, shelf?: ReturnType<typeof parseShelf>) {
+async function previewRows(db: ShelfDb, rows: ParsedBookmark[], mode: ImportMode, shelf?: ReturnType<typeof parseShelf>) {
   const [current, shelves, revision] = await db.transaction('r', db.bookmarks, db.shelves, db.state,
-    async () => Promise.all([db.bookmarks.toArray(), db.shelves.toArray(), libraryRevision()]));
+    async () => Promise.all([db.bookmarks.toArray(), db.shelves.toArray(), libraryRevision(db)]));
   const existing = new Map(current.map(item => [item.url, item]));
   const seen = new Map<string, Bookmark>();
   const preview: ImportPreview = {
@@ -135,7 +136,7 @@ async function previewRows(rows: ParsedBookmark[], mode: ImportMode, shelf?: Ret
     else preview.added++;
   }
 
-  const plan: Plan = { revision, removeIds: [] };
+  const plan: Plan = { db, revision, removeIds: [] };
   if (!seen.size) {
     preview.blocked = 'No valid HTTP or HTTPS bookmarks found.';
   } else if (mode === 'replace') {
@@ -165,8 +166,9 @@ export async function commitImport(preview: ImportPreview, confirmReplace = fals
   if (!plan || preview.blocked) throw new Error(preview.blocked ?? 'Preview the import again.');
   if (preview.mode === 'replace' && confirmReplace !== true) throw new Error('Confirm replacement first.');
 
+  const { db } = plan;
   await db.transaction('rw', [db.bookmarks, db.embeddings, db.imports, db.shelves, db.state], async () => {
-    await checkRevision(plan.revision);
+    await checkRevision(plan.revision, db);
     if (!plan.shelf && !preview.bookmarks.length && !plan.removeIds.length) return;
     if (preview.mode === 'replace') {
       const affected = [...plan.removeIds, ...preview.bookmarks.flatMap(b => b.id == null ? [] : [b.id])];
@@ -196,7 +198,7 @@ export async function commitImport(preview: ImportPreview, confirmReplace = fals
   invalidateMiniIndex();
 }
 
-export async function backupHtml(): Promise<string> {
+export async function backupHtml(db = defaultDb): Promise<string> {
   const books = await db.bookmarks.toArray();
   const html = buildBookmarksHtml(books);
   const file = new Blob([html]);
@@ -206,9 +208,9 @@ export async function backupHtml(): Promise<string> {
   return html;
 }
 
-export async function ensureSample(html: string): Promise<void> {
-  if (!isSample || (await db.bookmarks.count())) return;
-  const preview = await previewImport(html);
+export async function ensureSample(html: string, db = defaultDb): Promise<void> {
+  if (!db.sample || (await db.bookmarks.count())) return;
+  const preview = await previewImport(html, 'merge', db);
   try {
     if (!(await db.bookmarks.count())) await commitImport(preview);
   } catch (error) {

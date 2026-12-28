@@ -88,7 +88,7 @@ pre {font: .87rem/1.5 ui-monospace,Consolas,monospace; background:var(--soft); b
 .rail {background:var(--rail);padding:21px 12px 14px;overflow:auto}
 .rail h2,.drawer h2 {font-size:1.05rem;margin:0 10px 12px}
 .rail>small {margin:-9px 0 16px 10px}
-nav button,nav>a {text-align:left;display:flex;justify-content:flex-start;width:100%;gap:10px;min-height:38px;padding:8px 10px;
+nav button,nav a.dest {text-align:left;display:flex;justify-content:flex-start;width:100%;gap:10px;min-height:38px;padding:8px 10px;
   letter-spacing:-.015em;font-size:.97rem}
 nav button span:not(.destLabel),.navRow span {margin-left:auto;font-size:.87rem; font-variant-numeric:tabular-nums}
 nav b {font-weight:540;min-width:0;overflow-wrap:anywhere}
@@ -100,6 +100,8 @@ nav .here {background:var(--strong); color:#162750;font-weight:640}
 .scope a {white-space:nowrap; text-align:center;min-width:min-content}
 .scope a {border-radius:5px;flex:1 0 auto; padding:6px 4px; min-height:31px;font-size:.86rem;letter-spacing:-.012em}
 .scope a[aria-current] {color:#193eae;background:#e4ebff;font-weight:680}
+.navEnd a.dest {text-decoration:none;border-radius:7px;align-items:center;color:inherit}
+.navEnd a.dest:hover,.guides summary:hover {background:var(--tint)}
 .navEnd {margin-top:auto;border-top:1px solid #d8deea; padding-top:12px}
 main:focus {outline:none}
 main {min-width:0; overflow:auto;overflow-anchor:none;scrollbar-gutter:stable; padding:24px var(--pad) 0;scroll-padding:20px 0 90px}
@@ -283,6 +285,21 @@ dialog:has(.drawer) header {background:var(--rail)}
 .permission button+button {margin-top:6px}
 dialog {scroll-padding-block:82px 90px;padding:0 22px 3px; border:1px solid var(--border);border-radius:10px;width:min(620px,95vw);
   max-height:90dvh;color:inherit;overflow:auto;box-shadow:0 18px 64px #13254730;overscroll-behavior:contain}
+dialog:has(.guides) {width:min(520px,95vw);overscroll-behavior:contain}
+dialog:has(.guides)>header {margin-bottom:4px}
+.guides summary {display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;
+  border-radius:7px;font-weight:650;padding:11px 8px;scroll-margin-top:10px}
+.guides small {display:block;margin-top:2px;font-weight:450}
+.guides details[open] summary {color:var(--link)}
+.guides details[open] svg {transform:rotate(180deg)}
+.guides ol {list-style:decimal;padding:0 14px 8px 30px;font-size:.935rem}
+.guides li+li {margin-top:6px}
+.guides section {border-top:1px solid var(--line);margin-top:10px;padding:16px 8px 0}
+.guides section p {font-size:.92rem;line-height:1.55;margin-top:6px}
+@media(max-width:610px) {
+  dialog:has(.guides) {width:100%;max-width:none;max-height:92dvh;margin:auto 0 0;border-radius:14px 14px 0 0;
+    padding-bottom:max(4px,env(safe-area-inset-bottom))}
+}
 dialog::backdrop {background:#17264750}
 dialog>header {display:flex; align-items:center;justify-content:space-between;position:sticky;top:0;z-index:2;
   background:white;padding:14px 0 10px; margin:0 0 16px;border-bottom:1px solid var(--line)}

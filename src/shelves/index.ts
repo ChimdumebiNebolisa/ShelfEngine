@@ -1,4 +1,4 @@
-import { db, checkRevision, type Shelf } from '../db';
+import { db as defaultDb, type ShelfDb, checkRevision, type Shelf } from '../db';
 import { isSafeUrl } from '../import/normalizeUrl';
 
 export { libraryRevision } from '../db';
@@ -22,9 +22,9 @@ export interface Proposal {
 
 // Only allow the actual in-memory snapshot produced for review. Agent-supplied
 // objects, including serialized copies with a valid digest, cannot approve edits.
-const proposals = new WeakSet<Proposal>();
+const proposals = new WeakMap<Proposal, ShelfDb>();
 
-async function validate(draft: ShelfDraft): Promise<Shelf | undefined> {
+async function validate(draft: ShelfDraft, db: ShelfDb): Promise<Shelf | undefined> {
   const keys = ['name', 'purpose', 'bookmarkIds', 'shelfId', 'baseRevision', 'source', 'orderSource'];
   if (Object.keys(draft).some(key => !keys.includes(key)) ||
       (draft.orderSource !== undefined && !['nano','rules','edited'].includes(draft.orderSource)) ||
@@ -41,7 +41,7 @@ async function validate(draft: ShelfDraft): Promise<Shelf | undefined> {
       ids.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
     throw new Error('Choose 1–100 distinct saved links.');
   }
-  await checkRevision(draft.baseRevision);
+  await checkRevision(draft.baseRevision, db);
   const current = draft.shelfId ? await db.shelves.get(draft.shelfId) : undefined;
   if (draft.shelfId && !current) throw new Error('Shelf no longer exists.');
   const links = await db.bookmarks.bulkGet(ids);
@@ -49,28 +49,29 @@ async function validate(draft: ShelfDraft): Promise<Shelf | undefined> {
   return current;
 }
 
-export async function createProposal(input: ShelfDraft): Promise<Proposal> {
+export async function createProposal(input: ShelfDraft, db = defaultDb): Promise<Proposal> {
   const draft = structuredClone(input);
   Object.freeze(draft.bookmarkIds);
   Object.freeze(draft);
   await db.transaction('r', db.state, db.shelves, db.bookmarks, async () => {
-    await validate(draft);
+    await validate(draft, db);
   });
   const id = crypto.randomUUID();
   const data = new TextEncoder().encode(JSON.stringify([db.name, id, draft]));
   const hash = await crypto.subtle.digest('SHA-256', data);
   const digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
   const proposal = Object.freeze({ id, draft, digest });
-  proposals.add(proposal);
+  proposals.set(proposal, db);
   return proposal;
 }
 
 /** Called only from the review UI. Never register this function as a model tool. */
 export async function approveProposal(proposal: Proposal): Promise<Shelf> {
-  if (!proposals.has(proposal)) throw new Error('Review this shelf change before saving.');
+  const db = proposals.get(proposal);
+  if (!db) throw new Error('Review this shelf change before saving.');
   const { draft, id, digest } = proposal;
   const result = await db.transaction('rw', db.state, db.shelves, db.bookmarks, async () => {
-    const previous = await validate(draft);
+    const previous = await validate(draft, db);
     const revision = draft.baseRevision + 1;
     const now = Date.now();
     const shelf: Shelf = {
@@ -89,7 +90,7 @@ export async function approveProposal(proposal: Proposal): Promise<Shelf> {
   return result;
 }
 
-export async function undoShelf(revision: number): Promise<void> {
+export async function undoShelf(revision: number, db = defaultDb): Promise<void> {
   await db.transaction('rw', db.state, db.shelves, async () => {
     const state = await db.state.get('library');
     if (!state?.undo || revision !== state.revision) throw new Error('That change can no longer be undone.');
