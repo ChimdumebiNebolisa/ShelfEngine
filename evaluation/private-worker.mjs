@@ -60,6 +60,9 @@ try {
     assert.equal(request.method, 'GET');
     assert.equal(request.body, false);
     assert.ok(request.host !== new URL(origin).host, 'Unexpected API request');
+    if (new URL(origin).protocol === 'https:') {
+      assert.match(request.host, /(^|\.)(huggingface\.co|hf\.co)$/, 'Production must serve ONNX on the app origin');
+    }
   }
   const report = { origin, browser:browser.version(), indexed:2, canaryEvents:events,
     offline, externalHosts:[...new Set(requests.map(r => r.host))], externalGetCount:requests.length };
