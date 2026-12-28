@@ -7,6 +7,9 @@ test('without Nano, refine a cited plan, decline it, save it, reopen, and undo',
   page.on('request', r => { if (r.url().includes('/api/')) calls.push(r.url()); });
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Plan a reading list').click();
+  await expect(page.getByLabel('Reading goal')).toHaveValue('Reading list');
+  await button('Cancel').click();
   await button('Local search').click();
   await page.getByLabel('Search bookmarks').fill('accessibility');
   await button('Search').click();

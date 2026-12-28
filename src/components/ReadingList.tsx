@@ -16,7 +16,11 @@ export default function ReadingList({ books, topic, revision, close, review }: P
   const [baseRevision] = useState(revision);
   const [initial] = useState(() => readingOrder(books.slice(0, 12)));
   const [items, set] = useState(initial);
-  const [goal, rename] = useState((topic.trim() || initial[0]?.book.folderPath || 'Reading list').slice(0, 100));
+  const [goal, rename] = useState(() => {
+    const folder = initial[0]?.book.folderPath?.trim();
+    const sharedFolder = folder && initial.every(({ book }) => book.folderPath?.trim() === folder);
+    return (topic.trim() || (sharedFolder ? folder : 'Reading list')).slice(0, 100);
+  });
   const [value, write] = useState('');
   const [support, detect] = useState<Availability>();
   const [status, tell] = useState('');

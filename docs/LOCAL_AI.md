@@ -23,3 +23,20 @@ Only in the public sample, the visitor can request one Atlas directory search. A
 Use Node 24, PowerShell 7, desktop Chrome Stable and Playwright on Windows. Start `npm run preview -- --host localhost --port 4173` after building. A separate `nano` run uses Chrome Stable with normal device checks and its own dedicated profile. Set CHROME_PATH for a nonstandard executable. Running the nano command expressly requests Chrome's optional model download on eligible machines. Use a dedicated nonpersonal account-free profile. It can take several GB. Never point a test at an existing personal profile. You can also supply https://shelf-engine.vercel.app as the origin. No prompts or completions are mocked in this harness.
 
 For each task compare which source appears first, the number of correctly ordered pairs out of three, exact order, source membership, approval and undo, timing and optional model status. Stored measurements include page traffic, test markers, browser process private commit, working sets and main-frame heap samples. Memory is sampled for processes Chrome exposes. This does not measure total OS or GPU memory. Timing depends on hardware, background load and component caches. The companion fixed retrieval evaluation measures ranking and filters without invoking the planner. Tests with injected lifecycle events are labelled separately in the browser suite.
+
+## Test the deployed sample agent
+
+With the repository dependencies and the Playwright browser installed, run `node evaluation/agent-tools.mjs ../agent-tools.json` from the repository root. The harness uses only the public sample on https://shelf-engine.vercel.app. It opens a fresh browser context for each scenario. It records real streamed model responses as tool names and arguments, checks each against the functions advertised on that turn, and compares the proposed order with the visible search results. A refusal must leave no shelf. Accepted shelves must survive reload and undo. Elapsed turn times include the network and browser.
+
+These four scenarios cover a narrowing request for official documentation, declining an immediate save, applying a new limit before approving a save, and excluding a named tool. They assess the constrained MiniLM route. The separate reading experiment tests Chrome’s generative model.
+
+## Run a local reasoning comparison
+
+The following PowerShell commands run the two controls and, on eligible Windows devices, an optional actual Chrome session on the deployed private library. Use a new output folder for each comparison. Check available storage before opting in. The Chrome run can initiate a large download and leaves a dedicated test profile under the output directory unless SHELF_TEST_PROFILE names a different test directory ending in nano-profile. Keep browser profiles out of reports and commits.
+
+```powershell
+node evaluation/reading.mjs https://shelf-engine.vercel.app ../shelf-review baseline
+node evaluation/reading.mjs https://shelf-engine.vercel.app ../shelf-review nano
+```
+
+Only a task with the success status and a recorded nano order is a model response. The absence of an order denotes an unavailable or rejected suggestion. Compare the three orders within a single Chrome run. The four fixed tasks use one folder per topic and test sequencing of three known links. They do not measure discovery across a whole library.
