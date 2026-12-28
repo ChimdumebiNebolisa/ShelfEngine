@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, ListFilter, Plus, X } from 'lucide-react';
+import { ArrowUpRight, ListFilter, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { SearchFilters, SearchResult } from '../search/searchService';
 import { isSafeUrl } from '../import/normalizeUrl';
@@ -42,11 +42,12 @@ export function Results({ rows, selected, toggle, review, browsing }: {
             onChange={() => toggle(b.id!)} /></label>
           <div className="grow">
             {valid ? <a className="title" href={b.url} target="_blank" rel="noreferrer">{b.title}<ArrowUpRight /></a> : <strong>Unavailable link · {b.title}</strong>}
-            <small>{b.domain} {b.folderPath && <span> / {b.folderPath}</span>}</small>
+            <small>{b.domain}</small>
             {!browsing && whyMatched && <small className="reason">{whyMatched}</small>}
           </div>
+          <small className="folder">{b.folderPath || 'Unfiled'}</small>
           <button className="add" title="Review for a shelf" aria-label={'Add to shelf · ' + b.title}
-            disabled={!valid} onClick={() => review([...new Set([...selected, b.id!])])}>{checked ? <Check /> : <Plus />}</button>
+            disabled={!valid || checked} onClick={() => review([...selected, b.id!])}><Plus /></button>
         </li>;
       })}
     </ul>

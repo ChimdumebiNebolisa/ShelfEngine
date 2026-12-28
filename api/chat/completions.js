@@ -51,32 +51,34 @@ function terms(message) {
     .replace(/\b(?:in|under|from) (?:the )?([\w -]+?) folder\b/gi, 'folder:"$1"')
     .replace(/\b(?:only )?official (?:docs|documentation)\b/gi, '"Official docs"')
     .replace(/\b(?:from|on|only) ((?:[\w-]+\.)+[a-z]{2,})\b/gi, 'site:$1')
-    .replace(/\b(?:exclude|except|without|not) ([\w -]+?)(?=[.,?!]|$)/gi, (_, v) => {
+    .replace(/\b(?:exclude|excluding|except|without|not) ([\w -]+?)(?=[.,?!]|$)/gi, (_, v) => {
       const value = v.trim();
       const singular = /[^s]s$/i.test(value) ? ' -"' + value.slice(0, -1) + '"' : '';
       return '-"' + value + '"' + singular;
     })
     .replace(/\b(?:top|first) \d+\b/gi, '')
-    .replace(/\b(?:collect|everything|bookmarked|want|implementing|study set|gather|in the browser)\b/gi, '');
+    .replace(/\b(?:collect|everything|bookmarked|want|implementing|study set|gather|in the browser|just|these results|those results|the results|them|apply|commit)\b/gi, '');
   const tokens = text.match(/(?:folder:|domain:|site:|-)?(?:"[^"]+"|[\p{L}\p{N}_]+(?:[.-][\p{L}\p{N}_]+)*)/giu) ?? [];
   const relevant = tokens.filter(token => !stop.test(token));
   return relevant.length > 1 ? relevant.filter(t => !/^web$/i.test(t)) : relevant;
 }
 
+const followUp = /^(?:only|exclude|excluding|except|just|without|show only|keep|narrow|filter|use these|and)\b/i;
+const group = /\b(?:shelf|collection|shortlist|group|organize|curate|collect|study set|gather)\b/i;
 function task(prompts, scores) {
   const current = prompts.at(-1);
-  const next = terms(current);
-  const previous = prompts.slice(0, -1).reverse();
-  const refining = !next.length || /^(?:only|exclude|except|just|without|show only|keep|narrow|filter|use these|and)\b/i.test(current)
-    || (scores.refine > 0.54 && scores.refine > scores.find);
-  const explicit = /\b(?:shelf|collection|shortlist|group|organize|curate)\b/i.test(current);
-  let draft = scores.draft + (explicit ? 0.38 : 0) > Math.max(0.39, scores.find);
-  if (refining) {
-    for (const earlier of previous) {
-      next.unshift(...terms(earlier));
-      if (/\b(?:shelf|collection|shortlist|group|organize|curate)\b/i.test(earlier)) draft = true;
-      if (!/^(?:only|exclude|except|just|without|show only|keep|narrow|filter|and)\b/i.test(earlier)) break;
-    }
+  const next = [];
+  let limit;
+  let draft = scores.draft + (group.test(current) ? 0.38 : 0) > Math.max(0.39, scores.find);
+  // Walk back through refinements only, retaining the latest explicit count.
+  for (let i = prompts.length - 1; i >= 0; i--) {
+    const text = prompts[i];
+    const tokens = terms(text);
+    next.unshift(...tokens);
+    limit ??= text.match(/\b(?:top|first) (\d+)\b/i)?.[1];
+    if (i < prompts.length - 1 && group.test(text)) draft = true;
+    const refinement = i === prompts.length - 1 && scores.refine > Math.max(0.54, scores.find);
+    if (tokens.length && !followUp.test(text) && !refinement) break;
   }
   const unique = [...new Set(next)];
   // An additional required phrase must narrow the topic, never match by itself.
@@ -87,7 +89,7 @@ function task(prompts, scores) {
   const title = next.filter(word => !/^(?:-|site:|folder:|domain:|or$)/i.test(word)).slice(0, 5).join(' ').replaceAll('"', '')
     || query.replace(/^folder:|"/g, '') || 'Saved links';
   return { query, draft, name: (title.charAt(0).toUpperCase() + title.slice(1)).split(' ').slice(0, 2).join(' ').slice(0, 80),
-    limit: Math.min(12, Number(current.match(/\b(?:top|first) (\d+)\b/i)?.[1] ?? 5)) };
+    limit: Math.min(12, Number(limit ?? 5)) };
 }
 
 function tool(name, args) {
@@ -139,7 +141,8 @@ function decode(messages, tools, scores) {
       const args = parse(messages.at(-2)?.tool_calls?.[0]?.function?.arguments);
       if (args) return tool('website_apply_shelf', args);
     }
-    return reply('Review the ' + receipt.result.count + ' suggested links. Nothing has been saved.');
+    const count = receipt.result.count;
+    return reply('Review the ' + count + ' suggested ' + (count === 1 ? 'link' : 'links') + '. Nothing has been saved.');
   }
   const positions = last.name === 'reader' ? parse(receipt?.text)?.positions : receipt?.result?.positions;
   if (!Array.isArray(positions) || positions.length > 12 || positions.some((p, i) => p !== i + 1)) {
@@ -147,7 +150,8 @@ function decode(messages, tools, scores) {
   }
   if (!has('reader')) return reply(JSON.stringify({ positions }));
   if (!positions.length) return reply('No matching sample bookmarks. Try fewer filters or another term.');
-  if (!draft || !limit) return reply('Found ' + positions.length + ' matching sample bookmarks. Ask me to narrow them or make a shelf.');
+  if (!draft || !limit) return reply('Found ' + positions.length + ' matching sample ' +
+    (positions.length === 1 ? 'bookmark' : 'bookmarks') + '. Ask me to refine the search or make a shelf.');
   return tool('website_propose_shelf', { positions: positions.slice(0, limit), name, purpose: ('Selected links for ' + query).slice(0, 200) });
 }
 

@@ -60,7 +60,10 @@ test('scoped peer call denied first, then real public directory discovery and us
   await capture(page, '05-consent');
   await page.keyboard.press('Escape');
   expect(calls).toHaveLength(0);
-  await page.getByText('Find public agents').click();
+  const input = page.getByLabel('Ask the sample agent');
+  await input.fill('Make a shelf for building agentic websites in the browser');
+  await input.press('Enter');
+  await page.getByText('Add a public agent').click({ timeout: 65000 });
   await page.getByText('Allow once').click();
   await expect(page.locator('dialog [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
   console.log(calls);
@@ -69,8 +72,15 @@ test('scoped peer call denied first, then real public directory discovery and us
   expect(searches).toHaveLength(1);
   expect(searches[0]).toContain('"arguments":{"query":"conformance"}');
   await capture(page, '06-directory');
-  await page.getByRole('button', { name: 'Save in sample shelf' }).first().click();
-  await expect(page.locator('nav b')).toContainText('Agent Atlas references');
+  await page.getByRole('button', { name: 'Save link & review shelf' }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Agent Atlas');
+  await expect(page.getByRole('dialog')).toContainText('Agentic web');
+  await capture(page, '08-combined');
+  await expect(page.locator('nav b')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Create shelf' }).click();
+  await expect(page.locator('nav b')).toContainText('Agentic');
+  await expect(page.locator('.bookmarks')).toContainText('Agent Atlas');
+  await capture(page, '09-combined-shelf');
 });
 
 test('model outage and cancelled peer do not stop local search', async ({ page }) => {

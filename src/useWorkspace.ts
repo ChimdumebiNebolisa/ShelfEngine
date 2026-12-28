@@ -115,6 +115,7 @@ export function useWorkspace() {
   }
   function review(ids: number[], edit?: Shelf) {
     setError('');
+    if (busy) cancel();
     setDraft(edit ? { shelfId: edit.id, source: edit.source === 'agent' ? 'agent' : 'manual',
       name: edit.name, purpose: edit.purpose, bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
       : { name: '', purpose: '', bookmarkIds: ids, baseRevision: library.revision, source: 'manual' });
@@ -167,6 +168,7 @@ export function useWorkspace() {
           },
           requestApproval: async ({ ids, name, purpose }) => {
             const change = await validated(ids, name, purpose);
+            signal.throwIfAborted();
             return new Promise<(() => Promise<void>) | null>(resolve => {
               approval.current = resolve;
               setDraft(change);
