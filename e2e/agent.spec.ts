@@ -9,6 +9,7 @@ test('agent preserves the topic and latest limit through refinements and approva
   await expect(page.locator('.bookmarks li').first()).toBeVisible();
   const input = page.getByLabel('Ask the sample agent');
   async function ask(message: string) {
+    await expect(input).toBeEditable({ timeout: 30000 });
     await input.fill(message);
     await input.press('Enter');
   }
@@ -28,6 +29,7 @@ test('agent preserves the topic and latest limit through refinements and approva
   await expect(page.getByRole('button', { name: /Review shelf/ })).toBeVisible({ timeout: 30000 });
   await ask('Just the first 2');
   await expect(page.getByRole('button', { name: 'Review shelf (2)' })).toBeVisible({ timeout: 30000 });
+  await expect(page.locator('.conversation strong').last()).toHaveText('Just the first 2');
   await ask('Save it now');
   await expect(review).toBeVisible({ timeout: 30000 });
   await expect(review.locator('li')).toHaveCount(2);

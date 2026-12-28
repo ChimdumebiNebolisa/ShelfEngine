@@ -89,7 +89,7 @@ export default function App() {
           <form className="composer" onSubmit={e => { e.preventDefault(); submit(text); }}>
             <input aria-label={agent ? 'Ask the sample agent' : 'Search bookmarks'} data-agent-check={agent ? 'input' : undefined}
               placeholder={agent ? (history.length ? 'Refine these results…' : 'Which links do you need?') : 'Title, folder, domain or phrase…'}
-              maxLength={500} value={text} onChange={e => write(e.target.value)} />
+              readOnly={agent && w.busy} maxLength={500} value={text} onChange={e => write(e.target.value)} />
             {w.busy ? <button key="stop" type="button" className="outline" onClick={w.cancel}>Stop</button> :
               <button key="submit" type="submit" data-agent-check={agent ? 'send' : undefined} className="primary" disabled={!ready || (agent && !text.trim())}>
                 {agent ? 'Send' : 'Search'}

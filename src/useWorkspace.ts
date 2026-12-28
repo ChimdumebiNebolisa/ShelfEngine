@@ -159,14 +159,15 @@ export function useWorkspace() {
     try {
       if (agent && isSample) {
         step('Starting the sample agent…');
+        // Publish a suggestion only when its turn is complete and ready to refine.
+        let pending: ShelfDraft | undefined;
         const reply = await runAgent({
           scope: 'sample', message, history: history.map(t => t.message).slice(-3), signal, search: find, onStep: step,
           propose: async (ids, name, purpose) => {
-            const change = await validated(ids, name, purpose);
-            select(change.bookmarkIds);
-            suggest(change);
+            pending = await validated(ids, name, purpose);
           },
           requestApproval: async ({ ids, name, purpose }) => {
+            pending = undefined;
             const change = await validated(ids, name, purpose);
             signal.throwIfAborted();
             return new Promise<(() => Promise<void>) | null>(resolve => {
@@ -176,6 +177,10 @@ export function useWorkspace() {
           },
         });
         signal.throwIfAborted();
+        if (pending) {
+          select(pending.bookmarkIds);
+          suggest(pending);
+        }
         setHistory(prev => [...prev.slice(-2), { message, reply }]);
       } else await find(message);
       step(warning);
