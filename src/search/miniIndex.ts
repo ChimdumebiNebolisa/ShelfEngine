@@ -1,13 +1,5 @@
 import MiniSearch from 'minisearch';
-import { db, type Bookmark } from '../db';
-
-type MiniDoc = {
-  id: number;
-  title: string;
-  url: string;
-  domain: string;
-  folderPath: string;
-};
+import type { Bookmark } from '../db';
 
 export const MINI_SEARCH_OPTIONS = {
   prefix: true,
@@ -20,48 +12,24 @@ export const MINI_SEARCH_OPTIONS = {
   },
 } as const;
 
-let cachedIndex: MiniSearch<MiniDoc> | null = null;
-let indexBuildPromise: Promise<MiniSearch<MiniDoc>> | null = null;
+const fields = ['title', 'domain', 'folderPath', 'url'] as const;
+let cachedIndex: MiniSearch<Bookmark> | null = null;
+let indexed: Bookmark[] = [];
 
-function toMiniDoc(bookmark: Bookmark): MiniDoc | null {
-  if (bookmark.id == null) return null;
-  return {
-    id: bookmark.id,
-    title: bookmark.title ?? '',
-    url: bookmark.url ?? '',
-    domain: bookmark.domain ?? '',
-    folderPath: bookmark.folderPath ?? '',
-  };
-}
-
-export async function getMiniIndex(): Promise<MiniSearch<MiniDoc>> {
-  if (cachedIndex) return cachedIndex;
-  if (indexBuildPromise) return indexBuildPromise;
-
-  indexBuildPromise = (async () => {
-    const bookmarks = await db.bookmarks.toArray();
-    const docs: MiniDoc[] = [];
-    for (const bookmark of bookmarks) {
-      const doc = toMiniDoc(bookmark);
-      if (doc) docs.push(doc);
-    }
-
-    const mini = new MiniSearch<MiniDoc>({
-      fields: ['title', 'domain', 'folderPath', 'url'],
-      storeFields: ['id', 'title', 'url', 'domain', 'folderPath'],
-      idField: 'id',
-    });
-    mini.addAll(docs);
-    cachedIndex = mini;
-    return mini;
-  })().finally(() => {
-    indexBuildPromise = null;
-  });
-
-  return indexBuildPromise;
+// Compare the actual snapshot to catch writes in a different tab, too.
+export function getMiniIndex(bookmarks: Bookmark[]): MiniSearch<Bookmark> {
+  if (cachedIndex && bookmarks.length === indexed.length && bookmarks.every((b, i) =>
+    b.id === indexed[i].id && fields.every(field => b[field] === indexed[i][field]))) {
+    return cachedIndex;
+  }
+  const mini = new MiniSearch<Bookmark>({ fields: [...fields], idField: 'id' });
+  mini.addAll(bookmarks);
+  cachedIndex = mini;
+  indexed = bookmarks;
+  return mini;
 }
 
 export function invalidateMiniIndex(): void {
   cachedIndex = null;
-  indexBuildPromise = null;
+  indexed = [];
 }

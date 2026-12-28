@@ -1,0 +1,7 @@
+{
+  "protocol": "nsdeploy-agent-mcp/v1",
+  "network": "shelfengine",
+  "front_man": "curator",
+  "available": false,
+  "reason": "ShelfEngine exposes no bookmark data or action handlers over MCP."
+}

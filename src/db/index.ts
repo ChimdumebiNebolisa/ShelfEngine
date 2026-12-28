@@ -15,6 +15,7 @@ export interface Embedding {
   bookmarkId: number;
   vector: number[];
   modelName: string;
+  inputText?: string;
   createdAt: number;
 }
 
@@ -26,19 +27,54 @@ export interface ImportRecord {
   error: string | null;
 }
 
-class ShelfDb extends Dexie {
+export interface Shelf {
+  id: string;
+  name: string;
+  purpose: string;
+  bookmarkIds: number[];
+  source: 'manual' | 'agent' | 'import';
+  revision: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+// All library writes advance a single revision. Only the most recent edit is undoable.
+interface Library {
+  id: 'library';
+  revision: number;
+  undo?: { shelfId: string; previous?: Shelf; proposalId: string; digest: string };
+}
+
+export class ShelfDb extends Dexie {
   bookmarks!: EntityTable<Bookmark, 'id'>;
   embeddings!: EntityTable<Embedding, 'id'>;
   imports!: EntityTable<ImportRecord, 'importId'>;
+  shelves!: EntityTable<Shelf, 'id'>;
+  state!: EntityTable<Library, 'id'>;
 
-  constructor() {
-    super('ShelfEngine');
+  constructor(sample: boolean) {
+    super(sample ? 'ShelfEngine-sample' : 'ShelfEngine');
     this.version(1).stores({
       bookmarks: '++id, &url, folderPath, domain, addDate, createdAt',
       embeddings: '++id, &bookmarkId, modelName, createdAt',
       imports: '++importId, status, createdAt',
     });
+    this.version(2).stores({
+      shelves: 'id, updatedAt',
+      state: 'id',
+    });
   }
 }
 
-export const db = new ShelfDb();
+export const isSample = new URLSearchParams(globalThis.location?.search).get('library') !== 'private';
+export const db = new ShelfDb(isSample);
+
+export async function libraryRevision(): Promise<number> {
+  return (await db.state.get('library'))?.revision ?? 0;
+}
+
+export async function checkRevision(expected: number): Promise<void> {
+  if ((await libraryRevision()) !== expected) {
+    throw new Error('Your library changed. Refresh and review the changes again.');
+  }
+}

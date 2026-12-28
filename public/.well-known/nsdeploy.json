@@ -1,0 +1,15 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "shelfengine",
+      "front_man": "curator",
+      "aliases": [
+        "shelfengine",
+        "curator"
+      ],
+      "url": "shelfengine"
+    }
+  ],
+  "imports": []
+}

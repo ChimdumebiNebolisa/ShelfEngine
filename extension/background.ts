@@ -47,14 +47,13 @@ function getDomain(url: string): string {
   }
 }
 
-function normalizeUrl(url: string): string {
+// Keep the original target, including query, port and fragment, in every delta.
+function isSafeUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    u.hash = '';
-    const path = u.pathname.replace(/\/+$/, '') || '/';
-    return `${u.protocol}//${u.hostname.toLowerCase()}${path}`;
+    return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password;
   } catch {
-    return url;
+    return false;
   }
 }
 
@@ -72,15 +71,15 @@ async function getFolderPath(parentId: string | undefined): Promise<string> {
   return path.filter(Boolean).join('/');
 }
 
-/** Flatten bookmark tree to list of ResyncItems with folderPath (URL-canonical, lossy dedupe by url). */
+/** Flatten bookmark tree to a list of ResyncItems with their original URL. */
 function flattenBookmarkTree(nodes: chrome.bookmarks.BookmarkTreeNode[], folderPrefix: string): ResyncItem[] {
   const items: ResyncItem[] = [];
   for (const node of nodes) {
     const segment = (node.title || '').trim();
     const nextPrefix = folderPrefix ? (segment ? folderPrefix + '/' + segment : folderPrefix) : segment;
-    if (node.url) {
+    if (node.url && isSafeUrl(node.url)) {
       items.push({
-        url: normalizeUrl(node.url),
+        url: node.url,
         title: (node.title || node.url).trim() || node.url,
         folderPath: folderPrefix,
         addDate: node.dateAdded != null ? Math.floor(node.dateAdded / 1000) : null,
@@ -95,11 +94,11 @@ function flattenBookmarkTree(nodes: chrome.bookmarks.BookmarkTreeNode[], folderP
 }
 
 async function nodeToUpsert(node: chrome.bookmarks.BookmarkTreeNode): Promise<DeltaUpsert | null> {
-  if (!node.url) return null;
+  if (!node.url || !isSafeUrl(node.url)) return null;
   const parentId = node.parentId;
   const folderPath = await getFolderPath(parentId);
   return {
-    url: normalizeUrl(node.url),
+    url: node.url,
     title: node.title || node.url,
     folderPath,
     addDate: node.dateAdded != null ? Math.floor(node.dateAdded / 1000) : null,
@@ -182,7 +181,8 @@ async function getShelfTabs(): Promise<chrome.tabs.Tab[]> {
   return tabs.filter((tab) => {
     if (!tab.url) return false;
     try {
-      const origin = new URL(tab.url).origin;
+      const { origin, searchParams } = new URL(tab.url);
+      if (searchParams.get('library') !== 'private') return false;
       return SHELF_ORIGINS.some((o) => origin === o || tab.url?.startsWith(o + '/'));
     } catch {
       return false;
@@ -219,7 +219,6 @@ async function notifyApp(): Promise<void> {
 }
 
 chrome.bookmarks.onCreated.addListener(async (_id, node) => {
-  console.log('[ShelfEngine] bookmark onCreated', node.title ?? node.url);
   const upsert = await nodeToUpsert(node);
   if (!upsert) return;
   await pushDelta({ upsert });
@@ -227,7 +226,6 @@ chrome.bookmarks.onCreated.addListener(async (_id, node) => {
 });
 
 chrome.bookmarks.onChanged.addListener(async (id) => {
-  console.log('[ShelfEngine] bookmark onChanged', id);
   const nodes = await chrome.bookmarks.get(id);
   const node = nodes[0];
   if (!node?.url) return;
@@ -238,7 +236,6 @@ chrome.bookmarks.onChanged.addListener(async (id) => {
 });
 
 chrome.bookmarks.onMoved.addListener(async (id) => {
-  console.log('[ShelfEngine] bookmark onMoved', id);
   const nodes = await chrome.bookmarks.get(id);
   const node = nodes[0];
   if (!node?.url) return;
@@ -249,9 +246,8 @@ chrome.bookmarks.onMoved.addListener(async (id) => {
 });
 
 chrome.bookmarks.onRemoved.addListener(async (_id, removeInfo) => {
-  console.log('[ShelfEngine] bookmark onRemoved', removeInfo.node?.title ?? removeInfo.node?.url);
-  if (removeInfo.node?.url) {
-    const url = normalizeUrl(removeInfo.node.url);
+  const url = removeInfo.node?.url;
+  if (url && isSafeUrl(url)) {
     await pushDelta({ remove: { url } });
     await notifyApp();
   }

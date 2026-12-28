@@ -1,101 +1,152 @@
-import { db } from '../db';
-import { parseBookmarksHtml } from './parseBookmarksHtml';
-import { normalizeUrl, getDomain } from './normalizeUrl';
+import { db, checkRevision, isSample, libraryRevision, type Bookmark } from '../db';
 import { invalidateMiniIndex } from '../search/miniIndex';
+import { parseShelf } from '../shelves/portable';
+import { buildBookmarksHtml } from './exportBookmarks';
+import { getDomain, isSafeUrl } from './normalizeUrl';
+import { parseBookmarksHtml } from './parseBookmarksHtml';
 
 export type ImportMode = 'merge' | 'replace';
 
-/** Clear all bookmarks and embeddings. */
-export async function clearAllBookmarks(): Promise<void> {
-  await db.bookmarks.clear();
-  await db.embeddings.clear();
+export interface ImportPreview {
+  mode: ImportMode;
+  added: number;
+  updated: number;
+  skipped: number;
+  failed: number;
+  removed: number;
+  conflicts: number;
+  shelfName?: string;
+  blocked?: string;
+  bookmarks: Bookmark[];
+}
+
+interface Plan {
+  revision: number;
+  removeIds: number[];
+  shelf?: { name: string; purpose: string; urls: string[] };
+}
+
+// Commit only an immutable, displayed preview. Closing it needs no cleanup or writes.
+const plans = new WeakMap<ImportPreview, Plan>();
+
+function uniqueName(name: string, existing: string[]): string {
+  let candidate = name;
+  for (let n = 2; existing.includes(candidate); n++) {
+    const suffix = ' (' + n + ')';
+    candidate = name.slice(0, 100 - suffix.length) + suffix;
+  }
+  return candidate;
+}
+
+export async function previewImport(text: string, mode: ImportMode = 'merge'): Promise<ImportPreview> {
+  if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid import mode.');
+  if (text.length > 16 * 1024 * 1024) throw new Error('Choose a file smaller than 16 MB.');
+  const shelf = text.trimStart().startsWith('{') ? parseShelf(text.trimStart()) : undefined;
+  if (shelf && mode !== 'merge') throw new Error('Use Merge to import a shelf.');
+  const rows = shelf
+    ? shelf.links.map(link => ({ ...link, folderPath: '', addDate: null }))
+    : parseBookmarksHtml(text);
+  const [current, shelves, revision] = await db.transaction('r', db.bookmarks, db.shelves, db.state,
+    async () => Promise.all([db.bookmarks.toArray(), db.shelves.toArray(), libraryRevision()]));
+  const existing = new Map(current.map(item => [item.url, item]));
+  const seen = new Map<string, Bookmark>();
+  const preview: ImportPreview = {
+    mode, added: 0, updated: 0, skipped: 0, failed: 0, removed: 0, conflicts: 0, bookmarks: [],
+  };
+  const createdAt = Date.now();
+
+  for (const row of rows) {
+    if (!isSafeUrl(row.url)) {
+      preview.failed++;
+      continue;
+    }
+    const duplicate = seen.get(row.url);
+    const old = duplicate ?? existing.get(row.url);
+    const conflict = old && (row.title !== old.title ||
+      (!shelf && (row.folderPath !== old.folderPath || row.addDate !== old.addDate)));
+    if (conflict) preview.conflicts++;
+    if (old && (duplicate || mode === 'merge' || !conflict)) {
+      seen.set(row.url, old);
+      preview.skipped++;
+      continue;
+    }
+    const item: Bookmark = {
+      ...row, domain: getDomain(row.url), createdAt: old?.createdAt ?? createdAt,
+      ...(old ? { id: old.id } : {}),
+    };
+    seen.set(item.url, item);
+    preview.bookmarks.push(Object.freeze(item));
+    if (old) preview.updated++;
+    else preview.added++;
+  }
+
+  const plan: Plan = { revision, removeIds: [] };
+  if (!seen.size) {
+    preview.blocked = 'No valid HTTP or HTTPS bookmarks found.';
+  } else if (mode === 'replace') {
+    const missing = current.filter(item => !seen.has(item.url));
+    plan.removeIds = missing.map(item => item.id!);
+    preview.removed = missing.length;
+    const referenced = new Set(shelves.flatMap(entry => entry.bookmarkIds));
+    if (preview.failed) preview.blocked = 'Replace requires a valid file. Merge to skip invalid links.';
+    else if (plan.removeIds.some(id => referenced.has(id))) {
+      preview.blocked = 'Replace would remove saved shelf links. Use Merge instead.';
+    }
+  } else if (shelf) {
+    preview.shelfName = uniqueName(shelf.name.trim(), shelves.map(item => item.name));
+    plan.shelf = { name: preview.shelfName, purpose: shelf.purpose, urls: shelf.links.map(link => link.url) };
+  }
+  Object.freeze(preview.bookmarks);
+  plans.set(preview, plan);
+  return Object.freeze(preview);
+}
+
+export async function commitImport(preview: ImportPreview, confirmReplace = false): Promise<void> {
+  const plan = plans.get(preview);
+  if (!plan || preview.blocked) throw new Error(preview.blocked ?? 'Preview the import again.');
+  if (preview.mode === 'replace' && confirmReplace !== true) throw new Error('Confirm replacement first.');
+
+  await db.transaction('rw', [db.bookmarks, db.embeddings, db.imports, db.shelves, db.state], async () => {
+    await checkRevision(plan.revision);
+    if (preview.mode === 'replace') {
+      const affected = [...plan.removeIds, ...preview.bookmarks.flatMap(b => b.id == null ? [] : [b.id])];
+      await db.embeddings.where('bookmarkId').anyOf(affected).delete();
+      await db.bookmarks.bulkDelete(plan.removeIds);
+    }
+    await db.bookmarks.bulkPut(preview.bookmarks);
+    const revision = plan.revision + 1;
+    const now = Date.now();
+    if (plan.shelf) {
+      const { name, purpose, urls } = plan.shelf;
+      const saved = await db.bookmarks.where('url').anyOf(urls).toArray();
+      const ids = new Map(saved.map(item => [item.url, item.id!]));
+      if (ids.size !== urls.length) throw new Error('Missing shelf links.');
+      await db.shelves.add({
+        id: crypto.randomUUID(), name, purpose, bookmarkIds: urls.map(url => ids.get(url)!),
+        source: 'import', revision, createdAt: now, updatedAt: now,
+      });
+    }
+    const { added, skipped, failed } = preview;
+    await db.imports.add({
+      status: 'success', counts: { added, skipped, failed }, createdAt: now, error: null,
+    });
+    await db.state.put({ id: 'library', revision });
+  });
+  plans.delete(preview);
   invalidateMiniIndex();
 }
 
-export interface ImportResult {
-  importId: number;
-  status: 'success' | 'failure';
-  counts: { added: number; skipped: number; failed: number };
-  error: string | null;
+export async function backupHtml(): Promise<string> {
+  return buildBookmarksHtml(await db.bookmarks.toArray());
 }
 
-export async function runImport(
-  file: File,
-  mode: ImportMode
-): Promise<ImportResult> {
-  const text = await file.text();
-  const createdAt = Date.now();
-
-  const importId = await db.imports.add({
-    status: 'pending',
-    counts: { added: 0, skipped: 0, failed: 0 },
-    createdAt,
-    error: null,
-  });
-
+export async function ensureSample(html: string): Promise<void> {
+  if (!isSample || (await db.bookmarks.count())) return;
+  const preview = await previewImport(html);
   try {
-    const parsed = parseBookmarksHtml(text);
-    const counts = { added: 0, skipped: 0, failed: 0 };
-
-    if (mode === 'replace') {
-      await db.bookmarks.clear();
-      await db.embeddings.clear();
-    }
-
-    const existingUrls = new Set<string>();
-    if (mode === 'merge') {
-      const existing = await db.bookmarks.toArray();
-      existing.forEach((b) => existingUrls.add(b.url));
-    }
-
-    for (const p of parsed) {
-      const url = normalizeUrl(p.url);
-      if (existingUrls.has(url)) {
-        counts.skipped++;
-        continue;
-      }
-      try {
-        const domain = getDomain(p.url);
-        await db.bookmarks.put({
-          url,
-          title: p.title.trim() || url,
-          domain,
-          folderPath: p.folderPath,
-          addDate: p.addDate,
-          createdAt,
-        });
-        counts.added++;
-        existingUrls.add(url);
-      } catch (err) {
-        counts.failed++;
-      }
-    }
-
-    await db.imports.update(importId, {
-      status: 'success',
-      counts,
-      error: null,
-    });
-    invalidateMiniIndex();
-
-    return {
-      importId,
-      status: 'success',
-      counts,
-      error: null,
-    };
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await db.imports.update(importId, {
-      status: 'failure',
-      counts: { added: 0, skipped: 0, failed: 0 },
-      error: message,
-    });
-    return {
-      importId,
-      status: 'failure',
-      counts: { added: 0, skipped: 0, failed: 0 },
-      error: message,
-    };
+    if (!(await db.bookmarks.count())) await commitImport(preview);
+  } catch (error) {
+    // Another tab (or a concurrent startup) may have finished seeding first.
+    if (!(await db.bookmarks.count())) throw error;
   }
 }

@@ -1,3 +1,4 @@
+import { isSample } from '../db';
 import { search } from './searchService';
 
 type HarnessResult = Awaited<ReturnType<typeof search>>[number];
@@ -12,6 +13,7 @@ function formatResult(result: HarnessResult) {
 }
 
 export async function runSearchHarness(): Promise<void> {
+  if (!isSample) return;
   const queries = [
     'react hooks',
     '"design system"',
@@ -35,6 +37,6 @@ declare global {
   }
 }
 
-if (import.meta.env.DEV && typeof window !== 'undefined') {
+if (isSample && import.meta.env.DEV && typeof window !== 'undefined') {
   window.runSearchHarness = runSearchHarness;
 }

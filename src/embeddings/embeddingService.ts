@@ -1,17 +1,12 @@
-/**
- * Prepares bookmark text for embedding (title + hostname + folder path per spec),
- * runs embedding in a worker, and persists to the embeddings store.
- */
+import { db, type Bookmark, type Embedding } from '../db';
+import { isSafeUrl } from '../import/normalizeUrl';
+import { MODEL_VERSION, DIMENSIONS } from './model';
 
-import { db } from '../db';
-import type { Bookmark } from '../db';
-
-const MODEL_NAME = 'Xenova/all-MiniLM-L6-v2';
-const BATCH_SIZE = 24;
+const BATCH_SIZE = 16;
+const UNAVAILABLE = 'Local model unavailable. Check your connection and retry. Text search still works.';
 
 export function embeddingText(b: Bookmark): string {
-  const parts = [b.title || '', b.domain || '', b.folderPath || ''].filter(Boolean);
-  return parts.join(' | ') || b.url;
+  return [b.title, b.domain, b.folderPath].filter(Boolean).join(' | ');
 }
 
 export type IndexingProgress = {
@@ -20,177 +15,137 @@ export type IndexingProgress = {
   error: string | null;
 };
 
-/**
- * Find bookmarks that don't have an embedding yet, then generate and store embeddings.
- * Reports progress via onProgress. Runs all work in a worker (embedding) and main thread only for DB I/O.
- */
-export async function buildIndex(onProgress?: (p: IndexingProgress) => void): Promise<{ indexed: number; error: string | null }> {
-  const bookmarks = await db.bookmarks.toArray();
-  const existing = await db.embeddings.toArray();
-  const hasEmbedding = new Set(existing.map((e) => e.bookmarkId));
-  const toEmbed = bookmarks.filter((b) => b.id != null && !hasEmbedding.has(b.id));
-
-  if (toEmbed.length === 0) {
-    onProgress?.({ done: bookmarks.length, total: bookmarks.length, error: null });
-    return { indexed: 0, error: null };
-  }
-
-  const total = toEmbed.length;
-  let done = 0;
-
-  const worker = new Worker(new URL('../workers/embedding.worker.ts', import.meta.url), { type: 'module' });
-
-  const saveBatch = async (batch: { id: number; text: string }[], vectors: number[][]) => {
-    const now = Date.now();
-    for (let i = 0; i < batch.length; i++) {
-      await db.embeddings.add({
-        bookmarkId: batch[i].id,
-        vector: vectors[i],
-        modelName: MODEL_NAME,
-        createdAt: now,
-      });
-    }
-    done += batch.length;
-    onProgress?.({ done, total, error: null });
-  };
-
-  try {
-    for (let i = 0; i < toEmbed.length; i += BATCH_SIZE) {
-      const slice = toEmbed.slice(i, i + BATCH_SIZE);
-      const batch = slice.map((b) => ({ id: b.id!, text: embeddingText(b) }));
-
-      const result = await new Promise<{ vectors: number[][] }>((resolve, reject) => {
-        const handler = (e: MessageEvent) => {
-          const d = e.data as { type: string; vectors?: number[][]; message?: string };
-          if (d.type === 'result' && d.vectors) {
-            worker.removeEventListener('message', handler);
-            resolve({ vectors: d.vectors });
-          } else if (d.type === 'error') {
-            worker.removeEventListener('message', handler);
-            reject(new Error(d.message ?? 'Embedding failed'));
-          }
-        };
-        worker.addEventListener('message', handler);
-        worker.postMessage({ type: 'embed', texts: batch.map((x) => x.text) });
-      });
-
-      await saveBatch(batch, result.vectors);
-    }
-
-    worker.terminate();
-    return { indexed: done, error: null };
-  } catch (err) {
-    worker.terminate();
-    const message = err instanceof Error ? err.message : String(err);
-    onProgress?.({ done, total, error: message });
-    return { indexed: done, error: message };
-  }
+function validVector(value: unknown): value is number[] {
+  return Array.isArray(value) && value.length === DIMENSIONS && value.every(Number.isFinite);
 }
 
-// Long-lived worker and queue for query/single-bookmark embedding (not used by buildIndex).
-const QUERY_CACHE_MAX = 50;
-const queryCache = new Map<string, number[]>();
-const queryCacheOrder: string[] = [];
-
-function cacheGet(key: string): number[] | undefined {
-  return queryCache.get(key);
+export function isCurrentEmbedding(e: Embedding, bookmark?: Bookmark): boolean {
+  return !!bookmark && e.modelName === MODEL_VERSION && e.inputText === embeddingText(bookmark)
+    && validVector(e.vector);
 }
 
-function cacheSet(key: string, vector: number[]): void {
-  if (queryCache.size >= QUERY_CACHE_MAX && queryCacheOrder.length > 0) {
-    const oldest = queryCacheOrder.shift();
-    if (oldest != null) queryCache.delete(oldest);
-  }
-  if (!queryCache.has(key)) queryCacheOrder.push(key);
-  queryCache.set(key, vector);
+function newWorker(): Worker {
+  return new Worker(new URL('../workers/embedding.worker.ts', import.meta.url), { type: 'module' });
 }
 
-interface QueueItem {
-  texts: string[];
-  resolve: (vectors: number[][]) => void;
-  reject: (err: Error) => void;
-}
-
-let queryWorker: Worker | null = null;
-let queryQueue: QueueItem[] = [];
-let queryWorkerBusy = false;
-
-function getQueryWorker(): Worker {
-  if (queryWorker == null) {
-    queryWorker = new Worker(new URL('../workers/embedding.worker.ts', import.meta.url), { type: 'module' });
-  }
-  return queryWorker;
-}
-
-function processQueryQueue(): void {
-  if (queryWorkerBusy || queryQueue.length === 0) return;
-  const item = queryQueue.shift();
-  if (!item) return;
-  queryWorkerBusy = true;
-  const worker = getQueryWorker();
-  const handler = (e: MessageEvent) => {
-    const d = e.data as { type: string; vectors?: number[][]; message?: string };
-    if (d.type === 'result' && d.vectors) {
-      worker.removeEventListener('message', handler);
-      queryWorkerBusy = false;
-      item.resolve(d.vectors);
-      processQueryQueue();
-    } else if (d.type === 'error') {
-      worker.removeEventListener('message', handler);
-      queryWorkerBusy = false;
-      item.reject(new Error(d.message ?? 'Embedding failed'));
-      processQueryQueue();
-    }
-  };
-  worker.addEventListener('message', handler);
-  worker.postMessage({ type: 'embed', texts: item.texts });
-}
-
-function embedViaWorker(texts: string[]): Promise<number[][]> {
-  return new Promise((resolve, reject) => {
-    queryQueue.push({ texts, resolve, reject });
-    processQueryQueue();
+// Callers serialize work per worker. Failed or cancelled workers are discarded.
+function embed(worker: Worker, texts: string[], timeout: number, signal?: AbortSignal): Promise<number[][]> {
+  signal?.throwIfAborted();
+  let timer: ReturnType<typeof setTimeout>;
+  let abort: () => void;
+  return new Promise<number[][]>((resolve, reject) => {
+    const fail = () => reject(new Error(UNAVAILABLE));
+    abort = () => reject(signal?.reason);
+    timer = setTimeout(fail, timeout);
+    signal?.addEventListener('abort', abort, { once: true });
+    worker.onerror = worker.onmessageerror = fail;
+    worker.onmessage = ({ data }) => {
+      const vectors = data?.vectors;
+      if (Array.isArray(vectors) && vectors.length === texts.length && vectors.every(validVector)) {
+        resolve(vectors);
+      } else fail();
+    };
+    worker.postMessage({ texts });
+  }).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+    worker.onmessage = worker.onmessageerror = worker.onerror = null;
   });
 }
 
-/**
- * Embed a single string (e.g. search query) in a worker. Returns one vector.
- * Uses a long-lived worker and a small cache for repeated queries.
- */
-export async function embedQuery(text: string): Promise<number[]> {
-  const key = text.trim().toLowerCase() || ' ';
-  const cached = cacheGet(key);
-  if (cached != null) return cached;
-  const toEmbed = text.trim() || ' ';
-  const [vectors] = await embedViaWorker([toEmbed]);
-  cacheSet(key, vectors);
-  return vectors;
-}
-
-/**
- * Embed a single bookmark and save to the embeddings store. Used by sync/ingest when a bookmark is upserted.
- * Uses the same long-lived query worker queue as embedQuery.
- */
-export async function embedSingleBookmark(bookmark: Bookmark & { id: number }): Promise<void> {
-  const text = embeddingText(bookmark);
-  const [result] = await embedViaWorker([text]);
-  const now = Date.now();
-  await db.embeddings.where('bookmarkId').equals(bookmark.id).delete();
-  await db.embeddings.add({
-    bookmarkId: bookmark.id,
-    vector: result,
-    modelName: MODEL_NAME,
-    createdAt: now,
+async function saveBatch(batch: Bookmark[], vectors: number[][], signal?: AbortSignal) {
+  await db.transaction('rw', db.bookmarks, db.embeddings, async () => {
+    const ids = batch.map(b => b.id!);
+    const current = await db.bookmarks.bulkGet(ids);
+    const existing = await db.embeddings.where('bookmarkId').anyOf(ids).toArray();
+    const keys = new Map(existing.map(e => [e.bookmarkId, e.id]));
+    const updates = batch.map((b, i) => {
+      const inputText = embeddingText(b);
+      const row = current[i];
+      if (!row || row.url !== b.url || inputText !== embeddingText(row)) {
+        throw new Error('Library changed while indexing. Retry to continue.');
+      }
+      return { id: keys.get(b.id!), bookmarkId: b.id!, vector: vectors[i],
+        modelName: MODEL_VERSION, createdAt: Date.now(), inputText };
+    });
+    signal?.throwIfAborted();
+    await db.embeddings.bulkPut(updates);
+    signal?.throwIfAborted();
   });
 }
 
-/**
- * Count of bookmarks that have embeddings. Used to show "run one query" or index status.
- */
+async function indexStatus() {
+  const [rows, existing] = await Promise.all([db.bookmarks.toArray(), db.embeddings.toArray()]);
+  const bookmarks = rows.filter(b => b.id != null && isSafeUrl(b.url));
+  const byId = new Map(existing.map(e => [e.bookmarkId, e]));
+  const pending = bookmarks.filter(b => {
+    const e = byId.get(b.id!);
+    return !e || !isCurrentEmbedding(e, b);
+  });
+  return { total: bookmarks.length, pending };
+}
+
 export async function getEmbeddingStats(): Promise<{ total: number; withEmbedding: number }> {
-  const [total, withEmbedding] = await Promise.all([
-    db.bookmarks.count(),
-    db.embeddings.count(),
-  ]);
-  return { total, withEmbedding };
+  const { total, pending } = await indexStatus();
+  return { total, withEmbedding: total - pending.length };
+}
+
+export async function buildIndex(onProgress?: (p: IndexingProgress) => void, signal?: AbortSignal):
+  Promise<{ indexed: number; error: string | null }> {
+  const { total, pending } = await indexStatus();
+  let indexed = 0;
+  let worker: Worker | undefined;
+  const progress = (error: string | null) => onProgress?.({ done: total - pending.length + indexed, total, error });
+  try {
+    signal?.throwIfAborted();
+    progress(null);
+    if (pending.length) worker = newWorker();
+    while (indexed < pending.length) {
+      const batch = pending.slice(indexed, indexed + BATCH_SIZE);
+      const vectors = await embed(worker!, batch.map(embeddingText), 90_000, signal);
+      await saveBatch(batch, vectors, signal);
+      indexed += batch.length;
+      progress(null);
+    }
+    return { indexed, error: null };
+  } catch (err) {
+    const error = signal?.aborted ? 'Indexing cancelled. Retry to continue.' :
+      err instanceof Error && err.message.startsWith('Library changed') ? err.message : UNAVAILABLE;
+    progress(error);
+    return { indexed, error };
+  } finally {
+    worker?.terminate();
+  }
+}
+
+// Query inference stays warm across searches. Serialize requests so responses cannot cross.
+let queryWorker: Worker | undefined;
+let tail = Promise.resolve();
+const cache = new Map<string, number[]>();
+
+export async function embedQuery(text: string, signal?: AbortSignal): Promise<number[]> {
+  signal?.throwIfAborted();
+  const key = text.trim().toLowerCase();
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const task = tail.then(async () => {
+    signal?.throwIfAborted();
+    try {
+      queryWorker ??= newWorker();
+      const [vector] = await embed(queryWorker, [text], 12_000, signal);
+      if (cache.size >= 50) cache.delete(cache.keys().next().value!);
+      cache.set(key, vector);
+      return vector;
+    } catch (err) {
+      queryWorker?.terminate();
+      queryWorker = undefined;
+      throw err;
+    }
+  });
+  tail = task.then(() => {}, () => {});
+  return task;
+}
+
+export async function embedSingleBookmark(bookmark: Bookmark & { id: number }): Promise<void> {
+  if (isSafeUrl(bookmark.url)) await saveBatch([bookmark], [await embedQuery(embeddingText(bookmark))]);
 }

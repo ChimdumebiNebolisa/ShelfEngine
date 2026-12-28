@@ -1,20 +1,19 @@
-/**
- * Normalize URL for deduplication: lowercase, no fragment, no trailing slash.
- */
-export function normalizeUrl(url: string): string {
+export function isSafeUrl(url: string): boolean {
+  if (typeof url !== 'string' || !/^https?:\/\//i.test(url) || /[\u0000-\u001f\u007f]/.test(url)) return false;
   try {
-    const u = new URL(url);
-    u.hash = '';
-    const path = u.pathname.replace(/\/+$/, '') || '/';
-    return `${u.protocol}//${u.hostname.toLowerCase()}${path}`;
+    const parsed = new URL(url);
+    return !!parsed.hostname && !parsed.username && !parsed.password;
   } catch {
-    return url;
+    return false;
   }
 }
 
-/**
- * Extract hostname for domain field. Returns empty string if URL is invalid.
- */
+/** Exact identity preserves query, port, fragment and even trailing slash distinctions. */
+export function normalizeUrl(url: string): string {
+  if (!isSafeUrl(url)) throw new Error('Expected an HTTP or HTTPS URL without credentials.');
+  return url;
+}
+
 export function getDomain(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();

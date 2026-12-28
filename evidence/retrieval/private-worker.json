@@ -1,0 +1,13 @@
+{
+  "origin": "http://127.0.0.1:4269",
+  "browser": "161.0.8219.4",
+  "indexed": 2,
+  "canaryEvents": [],
+  "offline": "lexical available",
+  "externalHosts": [
+    "huggingface.co",
+    "us.aws.cdn.hf.co",
+    "cdn.jsdelivr.net"
+  ],
+  "externalGetCount": 14
+}

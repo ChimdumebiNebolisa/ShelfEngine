@@ -6,15 +6,17 @@
 const SOURCE = 'shelfengine-extension';
 const RESYNC_CHUNK_SIZE_RESYNC = 500;
 
-console.log('[ShelfEngine] content script injected on', window.location.href);
+function isPrivateTab(): boolean {
+  return new URLSearchParams(window.location.search).get('library') === 'private';
+}
 
 function postToPage(type: string, payload?: unknown): void {
-  console.log('[ShelfEngine] content script posting to page', type, payload != null ? '(payload)' : '');
+  if (!isPrivateTab()) return;
   window.postMessage({ source: SOURCE, type, payload }, window.location.origin);
 }
 
 window.addEventListener('message', (event) => {
-  if (event.source !== window || event.data?.source !== 'shelfengine-app') return;
+  if (!isPrivateTab() || event.source !== window || event.data?.source !== 'shelfengine-app') return;
   if (event.data.type === 'SHELFENGINE_READY') {
     chrome.runtime.sendMessage({ type: 'SHELFENGINE_GET_QUEUE' }, (response) => {
       const deltas = response?.deltas ?? [];

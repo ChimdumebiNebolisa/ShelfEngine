@@ -1,0 +1,1892 @@
+{
+  "version": "v3",
+  "baseline": "2fb1656cd2a19819b543c0101d4913ced8f88d2e",
+  "fixtureDigest": "f5a37d666a86694cac26f6e6f65c7241b0fccf0c179308e6aaa844c2dbbc077b",
+  "computer": [
+    "win32",
+    "10.0.26300",
+    "13th Gen Intel(R) Core(TM) i7-1355U"
+  ],
+  "browser": "161.0.8219.4",
+  "corpusSize": 240,
+  "lexical": {
+    "dev": {
+      "overall": {
+        "n": 7,
+        "successAt5": 0.8571,
+        "mrrAt10": 0.8571
+      },
+      "exact": {
+        "n": 1,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "partial": {
+        "n": 1,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "semantic": {
+        "n": 1,
+        "successAt5": 0,
+        "mrrAt10": 0
+      },
+      "hard": {
+        "n": 4,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "noHitCorrect": 1,
+      "noHitCases": 1,
+      "violations": 0,
+      "constrainedResults": 11,
+      "errors": 0
+    },
+    "held": {
+      "overall": {
+        "n": 49,
+        "successAt5": 0.8367,
+        "mrrAt10": 0.8367
+      },
+      "exact": {
+        "n": 10,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "partial": {
+        "n": 10,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "semantic": {
+        "n": 12,
+        "successAt5": 0.3333,
+        "mrrAt10": 0.3333
+      },
+      "hard": {
+        "n": 17,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "noHitCorrect": 5,
+      "noHitCases": 5,
+      "violations": 0,
+      "constrainedResults": 53,
+      "errors": 0
+    },
+    "rows": [
+      {
+        "i": 0,
+        "stratum": "exact",
+        "ids": [
+          2,
+          3,
+          22
+        ],
+        "ms": 37,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 1,
+        "stratum": "partial",
+        "ids": [
+          30,
+          1,
+          35,
+          34,
+          2,
+          53,
+          70,
+          87,
+          104,
+          138
+        ],
+        "ms": 23,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 2,
+        "stratum": "semantic",
+        "ids": [
+          32
+        ],
+        "ms": 18,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 3,
+        "stratum": "hard",
+        "ids": [
+          3,
+          22,
+          21
+        ],
+        "ms": 23,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 4,
+        "stratum": "hard",
+        "ids": [
+          3,
+          4,
+          22
+        ],
+        "ms": 16,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 5,
+        "stratum": "hard",
+        "ids": [
+          7,
+          20,
+          6
+        ],
+        "ms": 23,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 6,
+        "stratum": "hard",
+        "ids": [
+          1,
+          35
+        ],
+        "ms": 25,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 7,
+        "stratum": "none",
+        "ids": [],
+        "ms": 23,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 8,
+        "stratum": "exact",
+        "ids": [
+          5
+        ],
+        "ms": 21,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 9,
+        "stratum": "exact",
+        "ids": [
+          17
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 10,
+        "stratum": "exact",
+        "ids": [
+          7
+        ],
+        "ms": 23,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 11,
+        "stratum": "exact",
+        "ids": [
+          13,
+          33
+        ],
+        "ms": 21,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 12,
+        "stratum": "exact",
+        "ids": [
+          9,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 13,
+        "stratum": "exact",
+        "ids": [
+          31
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 14,
+        "stratum": "exact",
+        "ids": [
+          23,
+          4,
+          34,
+          5,
+          16,
+          21,
+          25,
+          26
+        ],
+        "ms": 25,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 15,
+        "stratum": "exact",
+        "ids": [
+          26,
+          21,
+          37,
+          54,
+          71,
+          88,
+          122,
+          139,
+          156,
+          173
+        ],
+        "ms": 19,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 16,
+        "stratum": "exact",
+        "ids": [
+          32,
+          29
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 17,
+        "stratum": "exact",
+        "ids": [
+          15
+        ],
+        "ms": 19,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 18,
+        "stratum": "partial",
+        "ids": [
+          11
+        ],
+        "ms": 28,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 19,
+        "stratum": "partial",
+        "ids": [
+          19,
+          18,
+          36
+        ],
+        "ms": 24,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 20,
+        "stratum": "partial",
+        "ids": [
+          16
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 21,
+        "stratum": "partial",
+        "ids": [
+          29,
+          10,
+          11,
+          15,
+          12
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 22,
+        "stratum": "partial",
+        "ids": [
+          22,
+          2,
+          3
+        ],
+        "ms": 26,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 23,
+        "stratum": "partial",
+        "ids": [
+          1,
+          30,
+          35
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 24,
+        "stratum": "partial",
+        "ids": [
+          8
+        ],
+        "ms": 20,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 25,
+        "stratum": "partial",
+        "ids": [
+          30,
+          1,
+          35,
+          34,
+          53,
+          70,
+          87,
+          104,
+          138,
+          155
+        ],
+        "ms": 20,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 26,
+        "stratum": "partial",
+        "ids": [
+          4,
+          207,
+          208,
+          209,
+          210,
+          211,
+          212,
+          213,
+          214,
+          215
+        ],
+        "ms": 21,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 27,
+        "stratum": "partial",
+        "ids": [
+          27
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 28,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 20,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 29,
+        "stratum": "semantic",
+        "ids": [
+          24,
+          9,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 30,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 19,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 31,
+        "stratum": "semantic",
+        "ids": [
+          11,
+          14
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 32,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 17,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 33,
+        "stratum": "semantic",
+        "ids": [
+          17,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45
+        ],
+        "ms": 22,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 34,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 17,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 35,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 24,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 36,
+        "stratum": "semantic",
+        "ids": [],
+        "ms": 18,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 37,
+        "stratum": "semantic",
+        "ids": [
+          9,
+          41,
+          3,
+          6,
+          22,
+          23,
+          37,
+          38,
+          39,
+          40
+        ],
+        "ms": 16,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 38,
+        "stratum": "semantic",
+        "ids": [
+          10,
+          29,
+          11,
+          15,
+          12
+        ],
+        "ms": 24,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 39,
+        "stratum": "semantic",
+        "ids": [
+          6,
+          2,
+          3,
+          22,
+          20,
+          7
+        ],
+        "ms": 21,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 40,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          25
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 41,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          21,
+          25,
+          26
+        ],
+        "ms": 19,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 42,
+        "stratum": "hard",
+        "ids": [
+          18
+        ],
+        "ms": 19,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 43,
+        "stratum": "hard",
+        "ids": [
+          6,
+          7
+        ],
+        "ms": 24,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 44,
+        "stratum": "hard",
+        "ids": [
+          3,
+          6,
+          22,
+          23
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 45,
+        "stratum": "hard",
+        "ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 46,
+        "stratum": "hard",
+        "ids": [
+          3,
+          22
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 47,
+        "stratum": "hard",
+        "ids": [
+          18,
+          17
+        ],
+        "ms": 22,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 48,
+        "stratum": "hard",
+        "ids": [
+          31,
+          3,
+          22
+        ],
+        "ms": 23,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 49,
+        "stratum": "hard",
+        "ids": [
+          23
+        ],
+        "ms": 20,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 50,
+        "stratum": "hard",
+        "ids": [
+          1,
+          30,
+          35,
+          53,
+          70,
+          87,
+          104,
+          138,
+          155,
+          172
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 51,
+        "stratum": "hard",
+        "ids": [
+          34,
+          2
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 52,
+        "stratum": "hard",
+        "ids": [
+          3,
+          22,
+          4
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 53,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          25
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 54,
+        "stratum": "hard",
+        "ids": [
+          1,
+          35
+        ],
+        "ms": 16,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 55,
+        "stratum": "hard",
+        "ids": [
+          19
+        ],
+        "ms": 20,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 56,
+        "stratum": "hard",
+        "ids": [
+          13,
+          28
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 57,
+        "stratum": "none",
+        "ids": [],
+        "ms": 17,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 58,
+        "stratum": "none",
+        "ids": [],
+        "ms": 17,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 59,
+        "stratum": "none",
+        "ids": [],
+        "ms": 18,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 60,
+        "stratum": "none",
+        "ids": [],
+        "ms": 16,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 61,
+        "stratum": "none",
+        "ids": [],
+        "ms": 16,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      }
+    ]
+  },
+  "coldIndex": {
+    "indexed": 240,
+    "error": null,
+    "ms": 36467
+  },
+  "hybrid": {
+    "dev": {
+      "overall": {
+        "n": 7,
+        "successAt5": 1,
+        "mrrAt10": 0.9286
+      },
+      "exact": {
+        "n": 1,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "partial": {
+        "n": 1,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "semantic": {
+        "n": 1,
+        "successAt5": 1,
+        "mrrAt10": 0.5
+      },
+      "hard": {
+        "n": 4,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "noHitCorrect": 1,
+      "noHitCases": 1,
+      "violations": 0,
+      "constrainedResults": 11,
+      "errors": 0
+    },
+    "held": {
+      "overall": {
+        "n": 49,
+        "successAt5": 0.9796,
+        "mrrAt10": 0.9694
+      },
+      "exact": {
+        "n": 10,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "partial": {
+        "n": 10,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "semantic": {
+        "n": 12,
+        "successAt5": 0.9167,
+        "mrrAt10": 0.875
+      },
+      "hard": {
+        "n": 17,
+        "successAt5": 1,
+        "mrrAt10": 1
+      },
+      "noHitCorrect": 5,
+      "noHitCases": 5,
+      "violations": 0,
+      "constrainedResults": 53,
+      "errors": 0
+    },
+    "rows": [
+      {
+        "i": 0,
+        "stratum": "exact",
+        "ids": [
+          2,
+          22,
+          3,
+          5
+        ],
+        "ms": 1751,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 1,
+        "stratum": "partial",
+        "ids": [
+          30,
+          1,
+          35,
+          34,
+          2,
+          172,
+          121,
+          240,
+          87,
+          206
+        ],
+        "ms": 76,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 2,
+        "stratum": "semantic",
+        "ids": [
+          32,
+          12
+        ],
+        "ms": 81,
+        "rank": 2,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 3,
+        "stratum": "hard",
+        "ids": [
+          22,
+          3,
+          21
+        ],
+        "ms": 70,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 4,
+        "stratum": "hard",
+        "ids": [
+          3,
+          4,
+          22
+        ],
+        "ms": 22,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 5,
+        "stratum": "hard",
+        "ids": [
+          7,
+          6,
+          20
+        ],
+        "ms": 73,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 6,
+        "stratum": "hard",
+        "ids": [
+          1,
+          35
+        ],
+        "ms": 79,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 7,
+        "stratum": "none",
+        "ids": [],
+        "ms": 75,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 8,
+        "stratum": "exact",
+        "ids": [
+          5,
+          16
+        ],
+        "ms": 59,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 9,
+        "stratum": "exact",
+        "ids": [
+          17
+        ],
+        "ms": 74,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 10,
+        "stratum": "exact",
+        "ids": [
+          7,
+          20
+        ],
+        "ms": 88,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 11,
+        "stratum": "exact",
+        "ids": [
+          13,
+          33
+        ],
+        "ms": 75,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 12,
+        "stratum": "exact",
+        "ids": [
+          9,
+          10,
+          50,
+          51,
+          53,
+          41,
+          37,
+          42,
+          48,
+          52
+        ],
+        "ms": 73,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 13,
+        "stratum": "exact",
+        "ids": [
+          31
+        ],
+        "ms": 64,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 14,
+        "stratum": "exact",
+        "ids": [
+          23,
+          5,
+          25,
+          4,
+          34,
+          16,
+          26,
+          21
+        ],
+        "ms": 65,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 15,
+        "stratum": "exact",
+        "ids": [
+          26,
+          21,
+          16,
+          173,
+          207,
+          122,
+          54,
+          156,
+          139,
+          105
+        ],
+        "ms": 77,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 16,
+        "stratum": "exact",
+        "ids": [
+          32,
+          119,
+          221,
+          204,
+          187,
+          102,
+          68,
+          153,
+          238,
+          51
+        ],
+        "ms": 76,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 17,
+        "stratum": "exact",
+        "ids": [
+          15
+        ],
+        "ms": 67,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 18,
+        "stratum": "partial",
+        "ids": [
+          11
+        ],
+        "ms": 64,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 19,
+        "stratum": "partial",
+        "ids": [
+          19,
+          36,
+          18
+        ],
+        "ms": 73,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 20,
+        "stratum": "partial",
+        "ids": [
+          16
+        ],
+        "ms": 59,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 21,
+        "stratum": "partial",
+        "ids": [
+          29,
+          10,
+          15,
+          11,
+          12
+        ],
+        "ms": 57,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 22,
+        "stratum": "partial",
+        "ids": [
+          22,
+          3,
+          2,
+          5,
+          16,
+          203,
+          25
+        ],
+        "ms": 61,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 23,
+        "stratum": "partial",
+        "ids": [
+          1,
+          35,
+          30
+        ],
+        "ms": 64,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 24,
+        "stratum": "partial",
+        "ids": [
+          8
+        ],
+        "ms": 56,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 25,
+        "stratum": "partial",
+        "ids": [
+          30,
+          1,
+          35,
+          34,
+          223,
+          172,
+          121,
+          104,
+          87,
+          240
+        ],
+        "ms": 67,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 26,
+        "stratum": "partial",
+        "ids": [
+          4,
+          222,
+          207,
+          215,
+          214,
+          211,
+          219,
+          210,
+          217,
+          220
+        ],
+        "ms": 79,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 27,
+        "stratum": "partial",
+        "ids": [
+          27
+        ],
+        "ms": 57,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 28,
+        "stratum": "semantic",
+        "ids": [
+          14
+        ],
+        "ms": 63,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 29,
+        "stratum": "semantic",
+        "ids": [
+          24,
+          9,
+          38,
+          43,
+          52,
+          37,
+          39,
+          40,
+          41,
+          42
+        ],
+        "ms": 68,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 30,
+        "stratum": "semantic",
+        "ids": [
+          29
+        ],
+        "ms": 63,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 31,
+        "stratum": "semantic",
+        "ids": [
+          11,
+          14
+        ],
+        "ms": 65,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 32,
+        "stratum": "semantic",
+        "ids": [
+          33
+        ],
+        "ms": 65,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 33,
+        "stratum": "semantic",
+        "ids": [
+          17,
+          238,
+          102,
+          232,
+          68,
+          153,
+          231,
+          230,
+          221,
+          13
+        ],
+        "ms": 66,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 34,
+        "stratum": "semantic",
+        "ids": [
+          32
+        ],
+        "ms": 65,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 35,
+        "stratum": "semantic",
+        "ids": [
+          13
+        ],
+        "ms": 74,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 36,
+        "stratum": "semantic",
+        "ids": [
+          25
+        ],
+        "ms": 66,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 37,
+        "stratum": "semantic",
+        "ids": [
+          9,
+          41,
+          10,
+          23,
+          6,
+          3,
+          22,
+          51,
+          50,
+          44
+        ],
+        "ms": 64,
+        "rank": 3,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 38,
+        "stratum": "semantic",
+        "ids": [
+          10,
+          29,
+          15,
+          11,
+          12,
+          31
+        ],
+        "ms": 60,
+        "rank": 6,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 39,
+        "stratum": "semantic",
+        "ids": [
+          6,
+          2,
+          22,
+          3,
+          20,
+          23,
+          67,
+          7
+        ],
+        "ms": 62,
+        "rank": 1,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 40,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          25
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 41,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          21,
+          25,
+          26
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 42,
+        "stratum": "hard",
+        "ids": [
+          18
+        ],
+        "ms": 54,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 43,
+        "stratum": "hard",
+        "ids": [
+          6,
+          7
+        ],
+        "ms": 17,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 44,
+        "stratum": "hard",
+        "ids": [
+          3,
+          6,
+          22,
+          23
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 45,
+        "stratum": "hard",
+        "ids": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "ms": 25,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 46,
+        "stratum": "hard",
+        "ids": [
+          3,
+          22
+        ],
+        "ms": 66,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 47,
+        "stratum": "hard",
+        "ids": [
+          18,
+          17
+        ],
+        "ms": 67,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 48,
+        "stratum": "hard",
+        "ids": [
+          3,
+          22,
+          31
+        ],
+        "ms": 69,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 49,
+        "stratum": "hard",
+        "ids": [
+          23
+        ],
+        "ms": 74,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 50,
+        "stratum": "hard",
+        "ids": [
+          1,
+          35,
+          30,
+          240,
+          121,
+          206,
+          104,
+          223,
+          189,
+          155
+        ],
+        "ms": 65,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 51,
+        "stratum": "hard",
+        "ids": [
+          34,
+          2
+        ],
+        "ms": 52,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 52,
+        "stratum": "hard",
+        "ids": [
+          22,
+          3,
+          4
+        ],
+        "ms": 52,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 53,
+        "stratum": "hard",
+        "ids": [
+          5,
+          16,
+          25
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 54,
+        "stratum": "hard",
+        "ids": [
+          1,
+          35
+        ],
+        "ms": 18,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 55,
+        "stratum": "hard",
+        "ids": [
+          19
+        ],
+        "ms": 107,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 56,
+        "stratum": "hard",
+        "ids": [
+          13,
+          28
+        ],
+        "ms": 26,
+        "rank": 1,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 57,
+        "stratum": "none",
+        "ids": [],
+        "ms": 19,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 58,
+        "stratum": "none",
+        "ids": [],
+        "ms": 80,
+        "rank": 0,
+        "constrained": false,
+        "violations": []
+      },
+      {
+        "i": 59,
+        "stratum": "none",
+        "ids": [],
+        "ms": 22,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 60,
+        "stratum": "none",
+        "ids": [],
+        "ms": 19,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      },
+      {
+        "i": 61,
+        "stratum": "none",
+        "ids": [],
+        "ms": 18,
+        "rank": 0,
+        "constrained": true,
+        "violations": []
+      }
+    ]
+  },
+  "scale": {
+    "n": 1000,
+    "lexical": {
+      "p50": 88,
+      "p95": 120,
+      "samples": [
+        65,
+        66,
+        66,
+        66,
+        68,
+        68,
+        72,
+        73,
+        80,
+        81,
+        82,
+        84,
+        85,
+        85,
+        85,
+        86,
+        87,
+        87,
+        87,
+        88,
+        88,
+        88,
+        92,
+        92,
+        92,
+        93,
+        97,
+        97,
+        99,
+        101,
+        103,
+        103,
+        103,
+        105,
+        107,
+        112,
+        120,
+        120,
+        124,
+        130
+      ]
+    },
+    "warmModelIndex": {
+      "indexed": 1000,
+      "error": null,
+      "ms": 22755
+    },
+    "hybrid": {
+      "p50": 235,
+      "p95": 307,
+      "samples": [
+        70,
+        78,
+        80,
+        85,
+        85,
+        204,
+        207,
+        208,
+        209,
+        210,
+        210,
+        211,
+        212,
+        213,
+        218,
+        223,
+        223,
+        228,
+        234,
+        235,
+        237,
+        248,
+        251,
+        252,
+        256,
+        259,
+        261,
+        261,
+        265,
+        265,
+        266,
+        267,
+        269,
+        278,
+        290,
+        296,
+        306,
+        307,
+        308,
+        325
+      ]
+    }
+  }
+}

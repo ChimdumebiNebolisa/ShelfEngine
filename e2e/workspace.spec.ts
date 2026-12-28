@@ -1,0 +1,137 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const root = process.env.EVIDENCE_DIR;
+async function capture(page: Page, name: string) {
+  if (root) await page.screenshot({ path: root + '/' + name + '.png' });
+}
+
+test('agent retrieves, refines and drafts without saving until reviewed, then reload, export and undo', async ({ page }) => {
+  const actions: string[] = [];
+  page.on('response', async response => {
+    if (response.url().endsWith('/api/chat/completions')) {
+      const value = await response.text();
+      if (response.status() !== 200) console.log('Inference', response.status(), value.slice(0, 100));
+      for (const match of value.matchAll(/"name":"(website_\w+|reader)"/g)) actions.push(match[1]);
+    }
+  });
+  await page.goto('/');
+  const ask = page.getByRole('textbox', { name: 'Ask the sample agent' });
+  await expect(page.locator('.bookmarks li')).toHaveCount(30);
+  await capture(page, '01-workspace');
+  await page.getByRole('button', { name: 'Browser agents', exact: true }).click();
+  await ask.press('Enter');
+  const review = page.getByRole('button', { name: /Review shelf/ });
+  await expect(review).toBeVisible({ timeout: 65000 });
+  await expect(page.locator('nav b')).toHaveCount(0);
+  await ask.fill('Only official docs');
+  await ask.press('Enter');
+  await expect(page.locator('.conversation strong')).toHaveCount(2, { timeout: 30000 });
+  await expect(page.locator('.bookmarks li').first()).toContainText('Official docs');
+  await expect(page.locator('.bookmarks')).not.toContainText('Design inspiration');
+  await expect(review).toBeVisible();
+  await capture(page, '02-refinement');
+  expect(actions).toEqual(expect.arrayContaining(['reader', 'website_search_library', 'website_propose_shelf']));
+  await review.click();
+  await page.getByLabel('Shelf name').fill('Building a browser agent');
+  await page.getByLabel('Purpose').fill('Start with the specification, then test the integration.');
+  await capture(page, '03-review');
+  await page.getByRole('button', { name: 'Create shelf' }).click();
+  await expect(page.locator('h1')).toHaveText('Building a browser agent');
+  await page.reload();
+  await page.getByRole('button', { name: /Building a browser agent/ }).click();
+  await capture(page, '04-shelf');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await expect(page.locator('pre')).toContainText('"provenance": "agent"');
+  await page.keyboard.press('Escape');
+  await page.getByText('Undo last change').click();
+  await page.getByText('Undo change', { exact: true }).click();
+  await expect(page.locator('nav b')).toHaveCount(0);
+});
+
+test('scoped peer call denied first, then real public directory discovery and user-selected save', async ({ page }) => {
+  test.skip(!process.env.LIVE_PEER, 'Requires public Agent Atlas');
+  const calls: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('agent-atlas-phi.vercel.app')) calls.push(request.url() + ' ' + (request.postData() || ''));
+  });
+  await page.goto('/');
+  await page.getByText('Find public agents').click();
+  await capture(page, '05-consent');
+  await page.keyboard.press('Escape');
+  expect(calls).toHaveLength(0);
+  await page.getByText('Find public agents').click();
+  await page.getByText('Allow once').click();
+  await expect(page.locator('dialog [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
+  console.log(calls);
+  await expect(page.locator('dialog [role=status]')).toContainText('Reported by');
+  const searches = calls.filter(c => c.includes('tools/call'));
+  expect(searches).toHaveLength(1);
+  expect(searches[0]).toContain('"arguments":{"query":"conformance"}');
+  await capture(page, '06-directory');
+  await page.getByRole('button', { name: 'Save in sample shelf' }).first().click();
+  await expect(page.locator('nav b')).toContainText('Agent Atlas references');
+});
+
+test('model outage and cancelled peer do not stop local search', async ({ page }) => {
+  await page.route('**/api/chat/completions', route => route.abort());
+  await page.route('https://agent-atlas-phi.vercel.app/**', route => route.abort());
+  await page.goto('/');
+  await page.getByText('Find public agents').click();
+  await page.getByText('Allow once').click();
+  await expect(page.locator('dialog [role=status]')).toContainText('unavailable');
+  await page.keyboard.press('Escape');
+  const ask = page.getByLabel('Ask the sample agent');
+  await ask.fill('accessibility');
+  await ask.press('Enter');
+  await expect(page.getByText(/Sample agent unavailable/)).toBeVisible();
+  await expect(page.locator('.bookmarks')).toContainText('Accessibility');
+  await page.getByRole('button', { name: 'Local search', exact: true }).last().click();
+  await page.getByLabel('Search bookmarks').fill('testing');
+  await page.getByText('Filters', { exact: true }).click();
+  await page.getByLabel('Folder', { exact: true }).selectOption({ label: 'Testing' });
+  await expect(page.locator('.bookmarks li').first()).toContainText('Testing');
+  await expect(page.locator('.bookmarks')).not.toContainText('Accessibility');
+});
+
+test('responsive, keyboard and automatic accessibility checks', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.bookmarks li').first()).toBeVisible();
+  for (const width of [1280, 768, 640, 390, 360]) {
+    await page.setViewportSize({ width, height: 824 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width === 390) await capture(page, '07-mobile');
+  }
+  const issues = (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations;
+  expect(issues.map(issue => [issue.id, issue.nodes[0].failureSummary])).toEqual([]);
+  const menu = page.getByLabel('Open navigation');
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+});
+
+test('runtime approval binds the visible sample draft and declining writes nothing', async ({ page }) => {
+  await page.goto('/');
+  const ask = page.getByLabel('Ask the sample agent');
+  await expect(page.locator('.bookmarks li').first()).toBeVisible();
+  for (const permission of ['Cancel', 'Create shelf']) {
+    await ask.fill('Make a shelf for web accessibility and save it now');
+    await ask.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible({ timeout: 60000 });
+    await expect(dialog).toContainText('Save to the sample library');
+    await expect(dialog.getByLabel('Shelf name')).toBeDisabled();
+    await expect(page.locator('nav b')).toHaveCount(0);
+    await dialog.getByRole('button', { name: permission }).click();
+    if (permission === 'Cancel') {
+      await expect(page.locator('.conversation')).toContainText('declined', { timeout: 25000 });
+      await expect(page.locator('nav b')).toHaveCount(0);
+      await page.getByText('Clear conversation').click();
+    }
+  }
+  await expect(page.locator('nav b')).toHaveCount(1);
+  await expect(page.getByText('Edit shelf')).toBeVisible();
+  await expect(page.locator('.bookmarks')).toContainText(/accessibility/i);
+});

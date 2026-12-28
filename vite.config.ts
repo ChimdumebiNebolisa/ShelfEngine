@@ -1,30 +1,36 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type PreviewServer, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import completions from './api/chat/completions.js';
+
+function sampleApi(server: ViteDevServer | PreviewServer) {
+  server.middlewares.use('/api/chat/completions', completions);
+  server.middlewares.use((req, res, next) => {
+    if (/^\/(?:agent-manifest|shelfengine\.network|links|agent-mcp)\.json$/.test(req.url ?? '')) {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+    }
+    next();
+  });
+}
 
 export default defineConfig({
   plugins: [
     react(),
+    { name: 'sample-api', configureServer: sampleApi, configurePreviewServer: sampleApi },
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
         name: 'ShelfEngine',
         short_name: 'ShelfEngine',
         description: 'Find saved links using what you remember',
-        theme_color: '#1a1a2e',
-        background_color: '#1a1a2e',
+        theme_color: '#152725',
+        background_color: '#152725',
         display: 'standalone',
         start_url: '/',
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: 'CacheFirst',
-            options: { cacheName: 'google-fonts-cache', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 } },
-          },
-        ],
+        globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff2}'],
+        navigateFallbackDenylist: [/^\/api\//, /\.(?:json|hocon)(?:\?|$)/],
       },
     }),
   ],

@@ -69,7 +69,7 @@ export async function ingestDeltas(deltas: BookmarkDelta[]): Promise<{ applied: 
         const id = await db.bookmarks.put(bookmark);
         const saved = await db.bookmarks.get(id);
         if (saved?.id != null) {
-          await embedSingleBookmark(saved);
+          await embedSingleBookmark({ ...saved, id: saved.id });
           applied++;
         }
       }

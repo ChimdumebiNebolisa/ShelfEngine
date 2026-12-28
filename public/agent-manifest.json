@@ -1,0 +1,64 @@
+{
+  "brand": "ShelfEngine",
+  "networks": [{
+    "name": "shelfengine",
+    "front_man": "curator",
+    "hocon": "./shelfengine.network.json",
+    "description": "Find saved resources in a public sample and draft an ordered shelf to review.",
+    "sample_queries": [
+      "Find my links about testing async code.",
+      "Make a shelf about browser storage.",
+      "Show only official docs.",
+      "Can you summarize the contents of the pages?"
+    ]
+  }],
+  "llm_router": {
+    "base_url": "/api",
+    "model": "Xenova/all-MiniLM-L6-v2",
+    "publisher_funded": true,
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": ["https://agent-atlas-phi.vercel.app"],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Only the separate public directory workflow may contact Agent Atlas, after approval."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "shelfengine",
+    "front_man": "curator",
+    "available": false,
+    "reason": "ShelfEngine exposes no bookmark data or action handlers over MCP."
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [{
+      "network": "shelfengine",
+      "front_man": "curator",
+      "aliases": ["shelfengine", "curator"],
+      "url": "shelfengine"
+    }],
+    "imports": []
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": false,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["search_library", "propose_shelf", "apply_shelf"]
+  },
+  "x-site-actions": [
+    {"name": "search_library", "effect": "read"},
+    {"name": "propose_shelf", "effect": "read"},
+    {"name": "apply_shelf", "effect": "irreversible"}
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "installCommand": "ONNXRUNTIME_NODE_INSTALL_CUDA=skip npm ci --no-audit --no-fund",
+  "functions": {
+    "api/chat/completions.js": {
+      "maxDuration": 45,
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v3/{darwin,win32}/**"
+    }
+  },
+  "headers": [
+    {
+      "source": "/(agent-manifest.json|shelfengine.network.json|shelfengine.hocon|links.json|agent-mcp.json|.well-known/nsdeploy.json|.well-known/nsdeploy-agent.json)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Content-Type-Options", "value": "nosniff" }
+      ]
+    }
+  ],
+  "rewrites": [
+    { "source": "/(search|chat|import|library|shelves|settings|workspace|about)", "destination": "/index.html" }
+  ]
+}
+

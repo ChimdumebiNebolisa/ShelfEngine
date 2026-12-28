@@ -1,0 +1,215 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+const canary = 'canary-8c2a-private';
+const first = 'https://example.test:8443/watch?v=1&lang=en#start';
+const second = 'https://example.test:8443/watch?v=2#end';
+const file = (links: string) => '<!DOCTYPE NETSCAPE-Bookmark-file-1><dl><dt><h3>Projects</h3><dl>' + links + '</dl></dl>';
+const source = file(
+  '<dt><a href="' + first.replace('&', '&amp;') + '">Testing guide</a>' +
+  '<dt><a href="' + second + '">Testing checklist</a>' +
+  '<dt><a href="https://private.test/' + canary + '">' + canary + '</a>' +
+  '<dt><a href="javascript:void(0)">Invalid link</a>' +
+  '<img src="/' + canary + '"><iframe src="/' + canary + '"></iframe>'
+);
+const replacement = file('<dt><a href="https://other.test/">Another link</a>');
+const button = (root: Page | Locator, name: string) => root.getByRole('button', { name, exact: true });
+
+async function choose(page: Page, content: string, mode: 'merge' | 'replace' | 'json' = 'merge') {
+  await button(page, 'Import & backup').click();
+  const dialog = page.getByRole('dialog');
+  if (mode === 'replace') await dialog.getByRole('radio', { name: /Replace/ }).check();
+  await dialog.getByLabel('Choose bookmarks file').setInputFiles({
+    name: mode === 'json' ? 'shelf.json' : 'bookmarks.html',
+    mimeType: mode === 'json' ? 'application/json' : 'text/html',
+    buffer: Buffer.from(content),
+  });
+  await expect(dialog.getByText(/\d+ new/)).toBeVisible();
+  return dialog;
+}
+
+async function seed(page: Page) {
+  const dialog = await choose(page, source);
+  await expect(dialog).toContainText('3 new');
+  await expect(dialog).toContainText('1 invalid');
+  await button(dialog, 'Confirm import').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Testing guide' })).toHaveAttribute('href', first);
+  await expect(page.getByRole('link', { name: 'Testing checklist' })).toHaveAttribute('href', second);
+  await expect(page.getByText('Invalid link')).toHaveCount(0);
+}
+
+async function download(page: Page, name: string) {
+  const pending = page.waitForEvent('download');
+  await button(page.getByRole('dialog'), name).click();
+  return readFile(await (await pending).path(), 'utf8');
+}
+
+async function review(page: Page) {
+  await page.getByRole('checkbox', { name: 'Select Testing guide' }).check();
+  await page.getByRole('checkbox', { name: 'Select Testing checklist' }).check();
+  await button(page, 'Add to shelf').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Shelf name').fill('Sprint review');
+  await dialog.getByLabel('Purpose').fill('Before shipping');
+  await button(dialog, 'Move up Testing checklist').click();
+  return dialog;
+}
+
+test.use({ viewport: { width: 1280, height: 800 } });
+test.beforeEach(async ({ page }) => {
+  await page.goto('/?library=private');
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible();
+});
+
+test('previews and cancels, merges conflicts, requires replacement consent and restores HTML backup', async ({ page }) => {
+  const canceled = await choose(page, source);
+  await button(canceled, 'Cancel').click();
+  await expect(page.getByRole('heading', { name: 'Your library is empty' })).toBeVisible();
+  await seed(page);
+  const duplicate = await choose(page, source.replace('Testing guide', 'Other title'));
+  await expect(duplicate).toContainText('3 skipped');
+  await expect(duplicate).toContainText(/1 conflicts?/);
+  await button(duplicate, 'Confirm import').click();
+  await expect(duplicate).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Testing guide' })).toBeVisible();
+  const replace = await choose(page, replacement, 'replace');
+  await expect(replace).toContainText('3 removed');
+  await expect(button(replace, 'Replace library')).toBeDisabled();
+  const backup = await download(page, 'Back up bookmarks');
+  expect(backup).toContain(first.replace('&', '&amp;'));
+  expect(backup).toContain(second);
+  expect(backup).toContain(canary);
+  await replace.getByRole('checkbox').check();
+  await button(replace, 'Replace library').click();
+  await expect(page.getByRole('link', { name: 'Another link' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Testing guide' })).toHaveCount(0);
+  const restore = await choose(page, backup, 'replace');
+  await restore.getByRole('checkbox').check();
+  await button(restore, 'Replace library').click();
+  await expect(page.getByRole('link', { name: 'Testing guide' })).toHaveAttribute('href', first);
+  await expect(page.getByRole('link', { name: 'Testing checklist' })).toHaveAttribute('href', second);
+  await expect(page.getByRole('link', { name: 'Another link' })).toHaveCount(0);
+});
+
+test('reviews and declines, saves in order, edits, reloads and undoes only the last change', async ({ page }) => {
+  await seed(page);
+  await review(page);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Testing guide' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sprint review/ })).toHaveCount(0);
+  await button(await review(page), 'Create shelf').click();
+  const titles = page.getByRole('main').getByRole('link');
+  await expect(titles).toHaveText(['Testing checklist', 'Testing guide']);
+  await button(page, 'Edit shelf').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Shelf name').fill('Review revised');
+  await dialog.getByLabel('Purpose').fill('After shipping');
+  await button(dialog, 'Remove Testing checklist').click();
+  await expect(dialog).toContainText('Remove from Sprint review');
+  await button(dialog, 'Save changes').click();
+  await expect(page.getByRole('heading', { name: 'Review revised' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: /Review revised/ }).click();
+  await expect(page.getByText('After shipping')).toBeVisible();
+  await expect(titles).toHaveText(['Testing guide']);
+  await button(page, 'Undo last change').click();
+  await button(page.getByRole('dialog'), 'Undo change').click();
+  await page.getByRole('button', { name: /Sprint review/ }).click();
+  await expect(page.getByText('Before shipping')).toBeVisible();
+  await expect(titles).toHaveText(['Testing checklist', 'Testing guide']);
+  await expect(button(page, 'Undo last change')).toHaveCount(0);
+  const blocked = await choose(page, replacement, 'replace');
+  await expect(blocked.getByRole('alert')).toContainText(/shelf/);
+  await blocked.getByRole('checkbox').check();
+  await expect(button(blocked, 'Replace library')).toBeDisabled();
+});
+
+test('keeps private imports and searches local and exports only the selected shelf, then reimports it', async ({ page, context }) => {
+  const leaks: string[] = [];
+  const origin = new URL(page.url()).origin;
+  context.on('request', request => {
+    const url = new URL(request.url());
+    if (!/^https?:$/.test(url.protocol)) return;
+    const data = [url.href, request.postData(), JSON.stringify(request.headers())].join(' ');
+    if (url.origin !== origin || data.includes(canary) || url.pathname.startsWith('/api/')) leaks.push(url.pathname);
+  });
+  page.on('console', msg => { if (msg.text().includes(canary)) leaks.push('console'); });
+  await seed(page);
+  const input = page.getByRole('textbox', { name: 'Search bookmarks' });
+  await input.fill(canary);
+  await input.press('Enter');
+  await expect(page.getByRole('main').getByRole('link')).toHaveText([canary]);
+  await button(page, 'Reset').click();
+  await button(await review(page), 'Create shelf').click();
+  await button(page, 'Export').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).not.toContainText(canary);
+  const json = await download(page, 'Download JSON');
+  expect(JSON.parse(json)).toEqual({
+    version: 1, name: 'Sprint review', purpose: 'Before shipping', provenance: 'manual',
+    links: [{ title: 'Testing checklist', url: second }, { title: 'Testing guide', url: first }],
+  });
+  await dialog.getByLabel('File format').selectOption('html');
+  const html = await download(page, 'Download HTML');
+  expect(html).not.toContain(canary);
+  expect(html).toContain(first.replace('&', '&amp;'));
+  expect(html.indexOf(second)).toBeLessThan(html.indexOf(first.replace('&', '&amp;')));
+  expect(html).toContain(second);
+  await page.keyboard.press('Escape');
+  const restore = await choose(page, json, 'json');
+  await expect(restore).toContainText('Sprint review (2)');
+  await expect(restore).toContainText('2 skipped');
+  await button(restore, 'Confirm import').click();
+  await page.getByRole('button', { name: /Sprint review \(2\)/ }).click();
+  await expect(page.getByRole('main').getByRole('link')).toHaveText(['Testing checklist', 'Testing guide']);
+  await page.getByRole('link', { name: 'Sample library' }).click();
+  await expect(page.getByRole('textbox', { name: 'Ask the sample agent' })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link').first()).toBeVisible();
+  await expect(page.getByText(canary)).toHaveCount(0);
+  await expect(page.getByText('Sprint review')).toHaveCount(0);
+  await page.getByRole('link', { name: 'My library' }).click();
+  await expect(page.getByRole('link', { name: canary })).toBeVisible();
+  expect(leaks).toEqual([]);
+});
+
+test('rejects approval when a second tab changes the library after review began', async ({ page, context }) => {
+  await seed(page);
+  const pending = await review(page);
+  const other = await context.newPage();
+  await other.goto('/?library=private');
+  const merge = await choose(other, replacement);
+  await button(merge, 'Confirm import').click();
+  await expect(other.getByRole('link', { name: 'Another link' })).toBeVisible();
+  await button(pending, 'Create shelf').click();
+  await expect(pending.getByRole('alert')).toContainText(/library changed/);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Another link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Sprint review/ })).toHaveCount(0);
+});
+
+test('small-screen import and shelf review stay on screen and restore focus after Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await button(page, 'Import bookmarks').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Choose bookmarks file').setInputFiles({
+    name: 'bookmarks.html', mimeType: 'text/html', buffer: Buffer.from(source),
+  });
+  await expect(dialog).toContainText('3 new');
+  await expect(dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+  await button(dialog, 'Confirm import').click();
+  await expect(dialog).toHaveCount(0);
+  await review(page);
+  await expect(dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).resolves.toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  const opener = button(page, 'Add to shelf');
+  await expect(opener).toBeFocused({ timeout: 1500 });
+  await opener.press('Enter');
+  await dialog.getByLabel('Shelf name').fill('Mobile links');
+  await button(dialog, 'Create shelf').click();
+  await expect(page.getByRole('heading', { name: 'Mobile links' })).toBeVisible();
+  await expect(page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).resolves.toBe(true);
+});

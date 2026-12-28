@@ -3,6 +3,8 @@
  * No DB access; callers pass the bookmark list.
  */
 
+import { isSafeUrl } from './normalizeUrl';
+
 export interface ExportBookmark {
   url: string;
   title: string;
@@ -24,12 +26,13 @@ interface TreeNode {
 }
 
 function buildTree(bookmarks: ExportBookmark[]): TreeNode {
-  const root: TreeNode = { links: [], children: {} };
+  const root: TreeNode = { links: [], children: Object.create(null) };
   for (const b of bookmarks) {
+    if (!isSafeUrl(b.url)) throw new Error('Cannot export an invalid or unsafe bookmark URL.');
     const parts = b.folderPath ? b.folderPath.split('/').filter(Boolean) : [];
     let node = root;
     for (const part of parts) {
-      if (!node.children[part]) node.children[part] = { links: [], children: {} };
+      if (!node.children[part]) node.children[part] = { links: [], children: Object.create(null) };
       node = node.children[part];
     }
     node.links.push(b);
