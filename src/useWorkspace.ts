@@ -1,38 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { db, inExtension, isSample, type Bookmark, type Shelf } from './db';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { db, libraryRevision, isSample, type Bookmark, type Shelf } from './db';
 import { getEmbeddingStats } from './embeddings/embeddingService';
 import { ensureSample } from './import/importService';
 import { approveProposal, createProposal, undoShelf, type ShelfDraft } from './shelves';
-import { search, type SearchResult, type SearchFilters } from './search/searchService';
+import { search, type SearchResult } from './search/searchService';
 import { runAgent } from './agent/run';
 
+import type { Navigation } from './desk';
+
 type Approval = (action: (() => Promise<void>) | null) => void;
-type Turn = { message: string; reply: string };
 const empty = { books: [] as Bookmark[], shelves: [] as Shelf[], revision: 0, undo: '', indexed: 0 };
 
-export function useWorkspace() {
+
+export function useLibrary() {
   const [library, setLibrary] = useState(empty);
   const [ready, setReady] = useState(false);
-  const [active, setActive] = useState('');
-  const [error, setError] = useState('');
-  const [status, setStatus] = useState('');
-  const [activity, trace] = useState<string[]>([]);
-  const record = (entry: string) => trace(prev => [...prev.slice(-11), entry]);
-  const [filter, setFilter] = useState<SearchFilters>({});
-  const [rows, setRows] = useState<SearchResult[]>();
-  const [query, setQuery] = useState('');
-  const [history, setHistory] = useState<Turn[]>([]);
-  const [agent, setAgent] = useState(isSample && location.pathname !== '/search');
-  const [selected, select] = useState<number[]>([]);
-  const [draft, setDraft] = useState<ShelfDraft>();
-  const [proposal, suggest] = useState<ShelfDraft>();
-  const [saving, setSaving] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const running = useRef<AbortController>();
-  const approval = useRef<Approval>();
-  const shelf = library.shelves.find(s => s.id === active);
-  const byId = new Map(library.books.map(b => [b.id!, b]));
-
+  const [problem, report] = useState('');
+  const byId = useMemo(() => new Map(library.books.map(b => [b.id!, b])), [library.books]);
+  const ids = useMemo(() => new Set(byId.keys()), [byId]);
   async function refresh() {
     const snapshot = await db.transaction('r', db.bookmarks, db.shelves, db.state, async () => {
       const state = await db.state.get('library');
@@ -43,7 +28,7 @@ export function useWorkspace() {
       };
     });
     const stats = await getEmbeddingStats();
-    setLibrary({ ...snapshot, indexed: stats.withEmbedding });
+    setLibrary(current => current.revision > snapshot.revision ? current : { ...snapshot, indexed: stats.withEmbedding });
     setReady(true);
   }
   useEffect(() => {
@@ -54,27 +39,38 @@ export function useWorkspace() {
         await ensureSample(await response.text());
       }
       await refresh();
-      if (inExtension && location.hash.startsWith('#capture=')) {
-        const id = Number(location.hash.slice(9));
-        if (Number.isSafeInteger(id) && await db.bookmarks.get(id)) select([id]);
-        window.history.replaceState(null, '', location.pathname);
-      }
     }
-    start().catch(() => setError('Unable to open this library. Check site storage permissions and reload.'));
-    return () => running.current?.abort();
+    start().catch(() => report('Unable to open this library. Check storage permissions and reload.'));
   }, []);
   useEffect(() => {
-    if (!inExtension || !ready || busy || draft || saving) return;
-    const onFocus = async () => {
-      if (((await db.state.get('library'))?.revision ?? 0) === library.revision) return;
-      await refresh();
-      open();
-      setStatus('Updated with changes from another window.');
-    };
-    window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [ready, busy, draft, saving, library.revision]);
+    async function sync() {
+      if (ready && await libraryRevision() !== library.revision) await refresh();
+    }
+    const current = () => { void sync().catch(() => report('Unable to update this library. Reload to retry.')); };
+    window.addEventListener('focus', current);
+    window.addEventListener('pageshow', current);
+    return () => { window.removeEventListener('focus', current); window.removeEventListener('pageshow', current); };
+  }, [ready, library.revision]);
+  return { library, byId, ids, refresh, ready, problem };
+}
+export type Library = ReturnType<typeof useLibrary>;
 
+// Each active pane owns its asynchronous operations. Unmount cancels the pane and revokes pending callbacks.
+export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
+  const { active, patch } = nav;
+  const { agent, history, selected, filter } = active;
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [draft, setDraft] = useState<ShelfDraft>();
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const running = useRef<AbortController>();
+  const approval = useRef<Approval>();
+  const didSave = useRef(false);
+  const alive = useRef(true);
+  const committing = useRef(false);
+  const record = (entry: string) => patch(t => ({ activity: [...t.activity.slice(-18), entry] }));
+  const select = (ids: number[]) => patch({ selected: ids, plan: undefined, sheet: false, planning: ids.length > 0 });
   function cancel() {
     running.current?.abort();
     running.current = undefined;
@@ -84,43 +80,57 @@ export function useWorkspace() {
     setBusy(false);
     setStatus('');
   }
-  function open(id = '') {
-    cancel();
-    trace([]);
-    setActive(id);
-    select([]);
-    setRows(undefined);
-    setQuery('');
-    setFilter({});
-    setHistory([]);
-    suggest(undefined);
-    setError('');
-    window.scrollTo(0, 0);
-  }
+  useLayoutEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      running.current?.abort();
+      approval.current?.(null);
+      approval.current = undefined;
+    };
+  }, []);
+  useEffect(() => {
+    if (active.launch !== undefined) void run(active.launch);
+  }, []);
+  useEffect(() => {
+    if (active.revision === library.revision || active.kind === 'review') return;
+    if (running.current && !committing.current) cancel();
+    patch({ revision: library.revision, rows: undefined, selected: [], proposal: undefined,
+      plan: undefined, planning: false, history: [], filter: {}, query: '', scroll: 0 });
+    if (!committing.current) setStatus('Library updated. Review your sources again.');
+  }, [library.revision, active.revision]);
+
   async function save(change: ShelfDraft) {
     const immutable = await createProposal(change);
+    if (!alive.current) return;
     const saved = await approveProposal(immutable);
+    didSave.current = true;
+    nav.advance(saved.revision);
     setDraft(undefined);
     await refresh();
-    open(saved.id);
-    trace([...activity.slice(-10), 'Validated the reviewed order and library version',
-      'Saved ' + saved.bookmarkIds.length + ' links to “' + saved.name + '” in this browser']);
-    setStatus('Shelf saved in this browser.');
+    if (!alive.current) return;
+    const activity = [...active.activity.slice(-14), 'Validated the reviewed order and library version',
+      'Saved ' + saved.bookmarkIds.length + ' links to “' + saved.name + '” in this browser'];
+    nav.open('shelf', { shelfId: saved.id, activity, revision: saved.revision, scroll: 0, selected: [], planning: false, plan: undefined },
+      active.kind === 'review' || nav.desk.tabs.length === 12);
   }
   async function approve() {
-    if (saving || !draft) return;
+    const target = draft ?? active.draft;
+    if (committing.current || !target) return;
+    committing.current = true;
     setSaving(true);
+    setError('');
     try {
       if (approval.current) {
-        approval.current(() => save(draft));
+        const allow = approval.current;
         approval.current = undefined;
-        setDraft(undefined);
-      } else await save(draft);
+        allow(async () => { try { await save(target); } finally { committing.current = false; setSaving(false); } });
+      } else await save(target);
     } catch (e) { setError((e as Error).message); }
-    finally { setSaving(false); }
+    finally { if (!running.current) { committing.current = false; setSaving(false); } }
   }
   function decline() {
-    if (saving) return;
+    if (committing.current) return;
     record('Declined the shelf. No shelf changes saved.');
     approval.current?.(null);
     approval.current = undefined;
@@ -130,10 +140,9 @@ export function useWorkspace() {
   async function undo() {
     try {
       await undoShelf(library.revision);
+      nav.advance(library.revision + 1);
       await refresh();
-      open();
-      record('Restored the previous shelf state');
-      setStatus('Last shelf change undone.');
+      if (alive.current) nav.open('library', { activity: ['Restored the previous shelf state'], scroll: 0 }, true);
     } catch (e) { setError((e as Error).message); }
   }
   function review(ids: number[], edit?: Shelf) {
@@ -147,13 +156,13 @@ export function useWorkspace() {
   async function run(input: string, filters = filter) {
     cancel();
     const message = input.trim();
-    if (!agent || !history.length) trace([]);
+    if (!agent || !history.length) patch({ activity: [] });
     if (!message && agent) return;
     setError('');
-    setQuery(message);
-    setRows([]);
-    suggest(undefined);
-    if (agent) select([]);
+    patch({ query: message, text: agent ? '' : message, rows: [], proposal: undefined,
+      planning: false, plan: undefined, scroll: 0, limit: 40, revision: library.revision, launch: undefined,
+      selected: agent ? [] : selected, filter: filters });
+    didSave.current = false;
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
@@ -164,12 +173,12 @@ export function useWorkspace() {
         if (text) record(text.replace(/…$/, ''));
       }
     };
-    const show = (items: SearchResult[]) => { if (!signal.aborted) setRows(items); };
+    const show = (items: SearchResult[]) => { if (!signal.aborted) patch({ rows: items.map(r => ({ id: r.bookmark.id!, why: r.whyMatched })) }); };
     let warning = '';
     let candidates: SearchResult[] = [];
     async function find(text: string) {
       signal.throwIfAborted();
-      setQuery(text);
+      if (!agent) patch({ query: text });
       const items = await search(text, filters, {
         signal, onLexical: show, onFallback: reason => { warning = reason; }, limit: agent ? 10 : library.books.length,
       });
@@ -209,14 +218,22 @@ export function useWorkspace() {
         signal.throwIfAborted();
         if (pending) {
           select(pending.bookmarkIds);
-          suggest(pending);
+          patch({ proposal: pending, planning: true });
           record('Checked ' + pending.bookmarkIds.length + ' proposed links against search results');
         }
-        setHistory(prev => [...prev.slice(-2), { message, reply }]);
+        patch(t => ({ history: [...t.history.slice(-2), { message, reply }] }));
       } else await find(message);
-      step(warning);
+      signal.throwIfAborted();
+      const current = await libraryRevision();
+      signal.throwIfAborted();
+      if (current !== library.revision && !didSave.current) {
+        patch({ rows: undefined, proposal: undefined, selected: [], plan: undefined, planning: false });
+        throw new Error('Library changed during search.');
+      }
+      if (!signal.aborted) step(warning);
     } catch (e) {
       if (signal.aborted) return;
+      if ((e as Error).message.startsWith('Library changed')) { setError('Library changed. Run your search again.'); return; }
       if (agent) {
         if (approval.current) decline();
         if ((e as Error).message.includes('save may have completed')) {
@@ -230,14 +247,14 @@ export function useWorkspace() {
     } finally {
       if (running.current === controller) {
         running.current = undefined;
+        committing.current = false;
+        setSaving(false);
         setBusy(false);
       }
     }
   }
 
-  return { library, refresh, ready, open, shelf, byId, error, setError, status, busy, cancel, agent, activity, record,
-    switchMode: (value: boolean) => { open(); setAgent(value); }, history, run, rows, query, filter,
-    filterBy: (next: SearchFilters, input: string) => { setFilter(next); void run(input, next); },
-    selected, select, toggle: (id: number) => select(selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]),
-    review, draft, setDraft, proposal, saving, approve, decline, locked: !!approval.current, undo };
+  return { error, setError, status, busy, cancel, record, run, select,
+    toggle: (id: number) => select(selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]),
+    review, draft, setDraft, saving, approve, decline, locked: !!approval.current, undo };
 }

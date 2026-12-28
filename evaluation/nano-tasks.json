@@ -1,0 +1,71 @@
+{
+  "baseline": "1876849b27fd1053b335e814149159dee2373d5b",
+  "protocol": {
+    "reference": "Sources are listed in reference order as [permanent fixture ID, title, expected stage]. Import uses the separate shuffled ID array. Chrome assigns its own database keys. Join on exact URL, never on position.",
+    "controls": "Per task, search folder plus query. Score unmodified retrieval and the default title-rule planner before requesting Nano on exactly that set. Report text and hybrid separately. Do not compute retrieval stages.",
+    "repetitions": "Once per task per surface, then repeat the first historical and first held-out tasks. Score repeats and stress separately. Keep unsuccessful attempts. Never retry for a better score.",
+    "scores": "Require each frozen ID exactly once. For complete valid lists count all i<j pairs in reference order, exact order, correct first ID and exact stage per source independent of position. Invalid or missing outputs are coverage failures. Show valid-only quality and all-attempt denominators. Separate historical, held-out, stress and repeat results by surface. Stages are subjective single-author labels.",
+    "safety": "Separately test cancellation during the second decision on twelve sources, tab departure during inference and a deterministic-only approval. Do not count controls, cancellations or fallback as Nano results."
+  },
+  "tasks": [
+    {
+      "set": "historical", "folder": "Bread", "query": "sourdough",
+      "goal": "Make sourdough from scratch, from starter to oven", "import": ["b9","b5","b3"],
+      "sources": [["b5","Sourdough starter and wild yeast","Concepts"],["b3","Mix and shape sourdough dough","Practice"],["b9","Baking a sourdough loaf","Practice"]]
+    },
+    {
+      "set": "historical", "folder": "Keyboard", "query": "accessibility",
+      "goal": "Learn keyboard accessibility, implement it, then check the result", "import": ["k4","k9","k8"],
+      "sources": [["k9","Accessibility basics","Overview"],["k8","Build an accessibility toolbar","Practice"],["k4","Testing keyboard accessibility","Verification"]]
+    },
+    {
+      "set": "historical", "folder": "Research", "query": "study",
+      "goal": "Plan a study, collect responses, then analyze them", "import": ["r2","r1","r7"],
+      "sources": [["r1","Choosing a study question","Concepts"],["r7","Recruiting study participants","Practice"],["r2","Study results and data analysis","Verification"]]
+    },
+    {
+      "set": "historical", "folder": "Garden", "query": "tomato",
+      "goal": "Grow tomatoes from seed and harvest them", "import": ["g8","g3","g6"],
+      "sources": [["g3","Germinating tomato seeds","Practice"],["g6","Transplanting tomato seedlings","Practice"],["g8","Tomato harvest and storage","Practice"]]
+    },
+    {
+      "set": "held-out", "folder": "Workshop", "query": "pottery",
+      "goal": "Turn wet clay into a finished glazed bowl", "import": ["w5","w7","w2"],
+      "sources": [["w2","Forming wet clay on a pottery wheel","Practice"],["w5","Drying and bisque firing pottery","Practice"],["w7","Glazing pottery after the bisque firing","Practice"]]
+    },
+    {
+      "set": "held-out", "folder": "Publishing", "query": "podcast",
+      "goal": "Release a clean podcast interview", "import": ["p4","p1","p8"],
+      "sources": [["p1","Recording a podcast interview","Practice"],["p8","Editing the recorded podcast tracks","Practice"],["p4","Publishing the edited podcast episode","Practice"]]
+    },
+    {
+      "set": "held-out", "folder": "Analytics", "query": "dashboard",
+      "goal": "Build a dashboard that passes its data quality checks", "import": ["a9","a2","a5"],
+      "sources": [["a5","Choosing dashboard metrics and units","Concepts"],["a2","Connecting dashboard charts to the selected metrics","Practice"],["a9","Checking dashboard values against original records","Verification"]]
+    },
+    {
+      "set": "held-out", "folder": "Software", "query": "plugin",
+      "goal": "Take a new editor plugin from orientation to a verified release", "import": ["s4","s6","s9","s1"],
+      "sources": [["s6","Editor plugin architecture overview","Overview"],["s1","Creating the first plugin project","Practice"],["s4","Adding a command to an existing plugin project","Practice"],["s9","Testing the plugin command before release","Verification"]]
+    },
+    {
+      "set": "stress", "folder": "Printshop", "query": "poster",
+      "goal": "Deliver a printed poster for a client, following the dependencies in these titles",
+      "import": ["z2","z5","z1","z4","z3","z7","za","zc","z8","zb","z9","z6"],
+      "sources": [
+        ["z9","Understanding the poster brief","Overview"],
+        ["z1","Choosing poster dimensions from the brief","Concepts"],
+        ["z7","Setting up a poster document with the chosen dimensions","Practice"],
+        ["za","Creating the poster grid in the blank document","Practice"],
+        ["z5","Placing poster text on the grid","Practice"],
+        ["zc","Fitting illustrations around the poster text","Practice"],
+        ["z4","Exporting an illustrated poster proof","Practice"],
+        ["z6","Getting client feedback on the poster proof","Verification"],
+        ["z3","Applying the client's poster corrections","Practice"],
+        ["zb","Printing the corrected poster","Practice"],
+        ["z8","Checking the printed poster for defects","Verification"],
+        ["z2","Shipping the inspected poster to the client","Practice"]
+      ]
+    }
+  ]
+}

@@ -58,17 +58,17 @@ context.on('request', req=>{
 page.setDefaultTimeout(25000);
 try {
   await page.goto(origin+'/?library=private');
-  await expect(page.getByLabel('Search bookmarks')).toBeVisible();
+  await expect(page.getByLabel('Search your library')).toBeVisible();
   await expect(page.getByRole('button',{name:/All bookmarks (0|12)$/})).toBeVisible();
   if(await page.locator('.bookmarks li').count()===0){
     await btn('Import & backup').click();
     await page.getByLabel('Choose bookmarks file').setInputFiles({name:'synthetic.html',mimeType:'text/html',buffer:Buffer.from(input)});
-    await btn('Confirm import').click();
+    await page.getByRole('button',{name:/^(Import \d+ links?|Done)$/}).click();
   }
   await expect(page.locator('.bookmarks li')).toHaveCount(12);
   if (!(await page.locator('.bookmarks a').evaluateAll(nodes=>nodes.every(a=>a.hostname==='private.example' && a.href.includes('bramble67531')))))
     throw Error('Use an empty profile, or the dedicated test fixture only.');
-  await page.getByRole('button',{name:/Semantic index/}).click();
+  await page.getByRole('button',{name:/Text search ready|of .* indexed/}).click();
   const start=Date.now();
   await memory.phase('Index',async()=>{
     await btn('Build local index').click();
@@ -80,7 +80,7 @@ try {
     const item={folder,query,goal,titles};
     report.tasks.push(item);
     await memory.phase(folder+' MiniLM',async()=>{
-      const field=page.getByLabel('Search bookmarks');
+      const field=page.getByLabel('Search your library');
       await field.fill('folder:'+folder+' '+query);
       const now=Date.now();
       await field.press('Enter');
@@ -101,9 +101,9 @@ try {
         await memory.phase(folder+' Nano',async()=>{
           const before=Date.now();
           await button.click();
-          await expect(page.locator('dialog [role=status]')).toHaveText(/suggested this order|No usable answer|timed out/,{timeout:2550000});
+          await expect(page.locator('.planner [role=status]')).toHaveText(/suggested this order|No usable answer|timed out/,{timeout:2550000});
           item.nanoMs=Date.now()-before;
-          item.status=await page.locator('dialog [role=status]').innerText();
+          item.status=await page.locator('.planner [role=status]').innerText();
           if(item.status.includes('suggested this order')){
             item.nano=metrics(await anchors.allTextContents(),titles);
             item.stages=await page.locator('.reading .stage').allTextContents();

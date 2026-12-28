@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node extension/notices.mjs web",
     "preview": "vite preview",
     "build:extension": "tsc -p extension && node extension/build.mjs",
     "typecheck": "tsc --noEmit",

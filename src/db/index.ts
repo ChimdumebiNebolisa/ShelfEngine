@@ -34,6 +34,7 @@ export interface Shelf {
   purpose: string;
   bookmarkIds: number[];
   source: 'manual' | 'agent' | 'import';
+  originalSource?: 'manual' | 'agent' | 'import';
   revision: number;
   createdAt: number;
   updatedAt: number;

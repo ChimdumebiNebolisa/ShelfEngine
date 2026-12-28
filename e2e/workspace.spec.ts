@@ -65,9 +65,9 @@ test('scoped peer call denied first, then real public directory discovery and us
   await input.press('Enter');
   await page.getByText('Add a public agent').click({ timeout: 65000 });
   await page.getByText('Allow once').click();
-  await expect(page.locator('dialog [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
+  await expect(page.locator('.peer [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
   console.log(calls);
-  await expect(page.locator('dialog [role=status]')).toContainText('Reported by');
+  await expect(page.locator('.peer [role=status]')).toContainText('Reported by');
   const searches = calls.filter(c => c.includes('tools/call'));
   expect(searches).toHaveLength(1);
   expect(searches[0]).toContain('"arguments":{"query":"conformance"}');
@@ -89,7 +89,7 @@ test('model outage and cancelled peer do not stop local search', async ({ page }
   await page.goto('/');
   await page.getByText('Find public agents').click();
   await page.getByText('Allow once').click();
-  await expect(page.locator('dialog [role=status]')).toContainText('unavailable');
+  await expect(page.locator('.peer [role=status]')).toContainText('unavailable');
   await page.keyboard.press('Escape');
   const ask = page.getByLabel('Ask the sample agent');
   await ask.fill('accessibility');
@@ -97,7 +97,7 @@ test('model outage and cancelled peer do not stop local search', async ({ page }
   await expect(page.getByText(/Sample agent unavailable/)).toBeVisible();
   await expect(page.locator('.bookmarks')).toContainText('Accessibility');
   await page.getByRole('button', { name: 'Local search', exact: true }).last().click();
-  await page.getByLabel('Search bookmarks').fill('testing');
+  await page.getByLabel('Search your library').fill('testing');
   await page.getByText('Filters', { exact: true }).click();
   await page.getByLabel('Folder', { exact: true }).selectOption({ label: 'Testing' });
   await expect(page.locator('.bookmarks li').first()).toContainText('Testing');
@@ -157,12 +157,12 @@ test('live Atlas provides references for two more public scopes, each with separ
   for (const topic of ['research', 'travel']) {
     await page.getByText('Find public agents').click();
     await page.getByLabel('Public topic').selectOption(topic);
-    await expect(page.locator('dialog pre')).toContainText(JSON.stringify({query:topic}));
+    await expect(page.locator('.peer pre')).toContainText(JSON.stringify({query:topic}));
     expect(calls).not.toContain(topic);
     await page.getByText('Allow once').click();
-    await expect(page.locator('dialog [role=status]')).toContainText(/Reported by|unavailable/,{timeout:50000});
-    await expect(page.locator('dialog [role=status]')).toContainText('Reported by');
-    const names = await page.locator('dialog section .title').allTextContents();
+    await expect(page.locator('.peer [role=status]')).toContainText(/Reported by|unavailable/,{timeout:50000});
+    await expect(page.locator('.peer [role=status]')).toContainText('Reported by');
+    const names = await page.locator('.peer section .title').allTextContents();
     expect(names.length).toBeGreaterThan(0);
     console.log('Public directory',topic,names);
     await page.keyboard.press('Escape');

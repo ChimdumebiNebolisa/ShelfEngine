@@ -92,18 +92,25 @@ export async function getEmbeddingStats(): Promise<{ total: number; withEmbeddin
 
 export async function buildIndex(onProgress?: (p: IndexingProgress) => void, signal?: AbortSignal):
   Promise<{ indexed: number; error: string | null }> {
-  const { total, pending } = await indexStatus();
+  let total = 0;
+  let pending: Bookmark[] = [];
   let indexed = 0;
   let worker: Worker | undefined;
   const progress = (error: string | null) => onProgress?.({ done: total - pending.length + indexed, total, error });
   try {
     signal?.throwIfAborted();
+    ({ total, pending } = await indexStatus());
+    signal?.throwIfAborted();
     progress(null);
     if (pending.length) worker = newWorker();
     while (indexed < pending.length) {
       const batch = pending.slice(indexed, indexed + BATCH_SIZE);
-      const vectors = await embed(worker!, batch.map(embeddingText), 90_000, signal);
-      await saveBatch(batch, vectors, signal);
+      // Different URLs can have identical model input. Keep each bookmark and
+      // its own transaction checks, but infer the repeated text just once.
+      const texts = batch.map(embeddingText);
+      const unique = [...new Set(texts)];
+      const vectors = await embed(worker!, unique, 90_000, signal);
+      await saveBatch(batch, texts.map(text => vectors[unique.indexOf(text)]), signal);
       indexed += batch.length;
       progress(null);
     }

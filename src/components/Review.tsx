@@ -1,4 +1,8 @@
 import { ArrowDown, ArrowUp, Download, X } from 'lucide-react';
+import { Site } from './Results';
+import { Evidence } from './ReadingList';
+import { usable } from '../research';
+import type { Plan } from '../desk';
 import { useState } from 'react';
 import type { ShelfDraft } from '../shelves';
 import type { Bookmark, Shelf } from '../db';
@@ -14,9 +18,11 @@ interface ReviewProps {
   change: (draft: ShelfDraft) => void;
   approve: () => void;
   cancel: () => void;
+  back?: () => void;
+  plan?: Plan;
 }
 
-export function Review({ draft, books, shelves, change, approve, cancel, busy, locked, error }: ReviewProps) {
+export function Review({ draft, books, shelves, change, approve, cancel, busy, locked, error, back, plan }: ReviewProps) {
   const { name, purpose, bookmarkIds: ids, shelfId, source } = draft;
   const original = shelves.find(s => s.id === shelfId);
   const removed = original?.bookmarkIds.filter(id => !ids.includes(id)) ?? [];
@@ -31,10 +37,12 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
     bookmarkIds.splice(to, 0, ...bookmarkIds.splice(from, 1));
     reorder(bookmarkIds);
   }
-  return <Dialog title={original ? 'Review changes' : 'Review new shelf'} close={cancel}>
+  const links = ids.flatMap(id => books.get(id) ?? []).filter(usable);
+  const content = <>
+    {back && <h1>Review reading list</h1>}
     <p>{source === 'agent' ? 'Agent suggestion' : 'Your selection'} · {ids.length} {ids.length === 1 ? 'link' : 'links'} in order. Original bookmarks stay in place.</p>
     {locked && <p>Save to the sample library on {location.origin}</p>}
-    <fieldset disabled={locked || busy}>
+    <fieldset className={back ? 'reviewFields' : ''} disabled={locked || busy}>
       {!locked && !original && !!shelves.length && <label>Destination
         <select value="" onChange={e => {
           const target = shelves.find(s => s.id === e.target.value);
@@ -48,16 +56,20 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
       <label>Shelf name<input value={name} maxLength={100} placeholder="Give this shelf a name" onChange={e => change({ ...draft, name: e.target.value })} /></label>
       <label>Purpose<input value={purpose} maxLength={500} placeholder="What will you use it for?" onChange={e => { customize(true); change({ ...draft, purpose: e.target.value }); }} /></label>
     </fieldset>
+    {back && <aside className="evidence"><strong>{plan?.nano ? 'Gemini Nano suggested the initial order on this device' : 'Review the proposed order'}</strong>
+      <small>Based on saved titles, sites, tags and folders. Check each source and adjust the list below.</small></aside>}
     <ol className="review">
       {ids.map((id, i) => {
         const link = books.get(id);
         return <li key={id}>
           <span className="ordinal">{i + 1}</span>
+          {link && <Site domain={link.domain} />}
           <div className="grow">
-            <strong>{link?.title || 'Missing link'}</strong>
+            {link && usable(link) ? <a className="title" href={link.url} target="_blank" rel="noreferrer">{link.title}</a> : <strong>Missing link</strong>}
             <small>{original?.bookmarkIds.includes(id) ? 'Keep' : 'Add'} · {link?.domain} · {link?.folderPath || 'Unfiled'}</small>
             <details><summary>Address</summary>{link?.url}</details>
           </div>
+          {plan?.ids.includes(id) && <span className="stage">{plan.stages[plan.ids.indexOf(id)]}</span>}
           {!locked && <div className="group">
             <button aria-label={'Move up ' + link?.title} disabled={busy || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></button>
             <button aria-label={'Move down ' + link?.title} disabled={busy || i === ids.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></button>
@@ -67,12 +79,16 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
       })}
     </ol>
     {removed.map(id => <p key={id}>Remove from {original?.name} · {books.get(id)?.title || 'Missing link'}</p>)}
+    {back && <Evidence books={links} />}
     {error && <p role="alert">{error}</p>}
-    <footer><button onClick={cancel} disabled={busy}>Cancel</button>
+    <footer>{back && <button className="outline" onClick={back} disabled={busy}>Back to plan</button>}
+      <button onClick={cancel} disabled={busy}>Cancel</button>
       <button className="primary" onClick={approve} disabled={busy || !name.trim() || !ids.length}>
         {original ? 'Save changes' : 'Create shelf'}
       </button></footer>
-  </Dialog>;
+  </>;
+  return back ? <section className="reviewPage">{content}</section> :
+    <Dialog title={original ? 'Review changes' : 'Review new shelf'} close={cancel}>{content}</Dialog>;
 }
 
 export function ExportDialog({ data, close }: { data: { json: string; html: string }; close: () => void }) {

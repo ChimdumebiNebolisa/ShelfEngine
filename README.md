@@ -1,15 +1,17 @@
 # ShelfEngine
 
-[Open the workspace](https://shelf-engine.vercel.app/) · [V3 architecture and release checks](docs/SPEC_V3.md) · [Retrieval evaluation](evaluation/README.md) · [Install the Chrome extension](extension/README.md) · [On-device reading lists](docs/LOCAL_AI.md)
+[Tab and privacy guide](docs/TABBED_WORKSPACE.md) · [Open the workspace](https://shelf-engine.vercel.app/) · [V3 architecture and release checks](docs/SPEC_V3.md) · [Retrieval evaluation](evaluation/README.md) · [Install the Chrome extension](extension/README.md) · [On-device reading lists](docs/LOCAL_AI.md)
 
 Find a link from the words you remember. Put a few links in order, describe what you need them for and come back to the shelf later. A link can belong to several shelves without moving the original bookmark.
 
 ## Try it
 
-1. Open the sample library. Pick **Browser agents**, then **Send**. Try “Only official docs” as a follow-up.
+1. Open the sample library. Pick **Browser agents**, then **Search**. Try “Only official docs” as a follow-up.
 2. Review the matching titles, folders and domains. For an optional public directory lookup, choose **Add a public agent**. Check the destination and exact disclosure before allowing one search.
 3. Choose **Review shelf**, or **Save link & review shelf** after choosing a public reference. Edit the name, purpose, order or selection. **Create shelf** saves to this browser. Reopen it to edit, undo or export a browser bookmark file or portable shelf JSON.
 4. Open **Plan a reading list** from a shelf, results or a selection. Use **Refine** with “first 3” or “exclude testing”. On supported devices, ask Chrome’s optional Gemini Nano model to suggest an order based on your reading goal. Inspect the numbered sources. Review and approve separately.
+
+Use **New tab** to keep searches and shelves open. The reading inspector follows the current selection. The full review tab keeps edits when you switch tasks. Use **New tab → Reset tab session** to remove remembered searches and drafts from the active workspace.
 
 The sample assistant uses real MiniLM inference for intent scoring with a constrained set of actions. It works with metadata. It cannot read pages, summarize articles or change Chrome bookmarks. Public example prompts and tool positions go to this site's model route. Keep personal information out of the sample input.
 
@@ -19,7 +21,7 @@ The sample assistant uses real MiniLM inference for intent scoring with a constr
 
 Export bookmarks as HTML in your browser’s bookmark manager. In **Import & backup**, save a backup before a replacement. Merge keeps existing titles and folders for identical URLs. Replace requires confirmation and rejects invalid entries and removals that would break a shelf. Older versions collapsed some URLs. Recover lost query strings and fragments from your original browser file.
 
-Local text search is immediately available. **Possible duplicates** compares tracking and anchor variants without deleting links. Try `site:github.com`, `folder:"Apartment project"`, a quoted phrase, `-tutorial` or `OR`. **Semantic index** downloads model assets and processes the metadata in a browser worker. Text results remain usable when indexing or inference fails. The app does not send private queries or records to the sample agent. The local reading planner can use Chrome’s built-in Prompt API after a separate action. A large first-run download may be required. Keyword ordering, text search and approval work independently of both optional models. The external model asset hosts receive ordinary download requests. Opening a link contacts its destination.
+Local text search is immediately available. **Possible duplicates** compares tracking and anchor variants without deleting links. Try `site:github.com`, `folder:"Apartment project"`, a quoted phrase, `-tutorial` or `OR`. **Text search ready → Build local index** downloads model assets and processes the metadata in a browser worker. Text results remain usable when indexing or inference fails. The app does not send private queries or records to the sample agent. The local reading planner can use Chrome’s built-in Prompt API after a separate action. A large first-run download may be required. Keyword ordering, text search and approval work independently of both optional models. The external model asset hosts receive ordinary download requests. Opening a link contacts its destination.
 
 Storage is per browser profile and origin. Export important work before clearing site data. A bookmark backup contains all links and may include sensitive addresses. Export each shelf separately. Undo is limited to the last shelf edit or creation. Importing clears undo.
 

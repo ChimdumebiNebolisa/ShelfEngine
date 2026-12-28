@@ -7,6 +7,12 @@ import { parseBookmarksHtml, type ParsedBookmark } from './parseBookmarksHtml';
 
 export type ImportMode = 'merge' | 'replace';
 
+type ReviewRow = {
+  bookmark: Bookmark;
+  action: 'New' | 'Saved' | 'Duplicate' | 'Update' | 'Remove';
+  alternative?: ParsedBookmark;
+};
+
 export interface ImportPreview {
   mode: ImportMode;
   added: number;
@@ -15,7 +21,14 @@ export interface ImportPreview {
   failed: number;
   removed: number;
   conflicts: number;
+  existing: number;
+  duplicates: number;
+  unsupported: number;
+  malformed: number;
+  review: ReviewRow[];
   shelfName?: string;
+  shelfPurpose?: string;
+  provenance?: string;
   blocked?: string;
   bookmarks: Bookmark[];
 }
@@ -23,7 +36,7 @@ export interface ImportPreview {
 interface Plan {
   revision: number;
   removeIds: number[];
-  shelf?: { name: string; purpose: string; urls: string[] };
+  shelf?: { name: string; purpose: string; urls: string[]; provenance: ReturnType<typeof parseShelf>['provenance'] };
 }
 
 // Commit only an immutable, displayed preview. Closing it needs no cleanup or writes.
@@ -41,23 +54,41 @@ function uniqueName(name: string, existing: string[]): string {
 export async function previewImport(text: string, mode: ImportMode = 'merge'): Promise<ImportPreview> {
   if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid import mode.');
   if (text.length > 16 * 1024 * 1024) throw new Error('Choose a file smaller than 16 MB.');
-  const shelf = text.trimStart().startsWith('{') ? parseShelf(text.trimStart()) : undefined;
+  const trimmed = text.trimStart();
+  let shelf;
+  try { if (trimmed.startsWith('{') || trimmed.startsWith('[')) shelf = parseShelf(trimmed); }
+  catch (e) {
+    if (e instanceof SyntaxError) throw new Error('Invalid JSON. Choose a ShelfEngine shelf export.');
+    throw e;
+  }
   if (shelf && mode !== 'merge') throw new Error('Use Merge to import a shelf.');
   const rows: ParsedBookmark[] = shelf
     ? shelf.links.map(link => ({ ...link, folderPath: '', addDate: null }))
     : parseBookmarksHtml(text);
+  return previewRows(rows, mode, shelf);
+}
+
+export function previewSnapshot(rows: ParsedBookmark[]) {
+  return previewRows(rows, 'merge');
+}
+
+async function previewRows(rows: ParsedBookmark[], mode: ImportMode, shelf?: ReturnType<typeof parseShelf>) {
   const [current, shelves, revision] = await db.transaction('r', db.bookmarks, db.shelves, db.state,
     async () => Promise.all([db.bookmarks.toArray(), db.shelves.toArray(), libraryRevision()]));
   const existing = new Map(current.map(item => [item.url, item]));
   const seen = new Map<string, Bookmark>();
   const preview: ImportPreview = {
     mode, added: 0, updated: 0, skipped: 0, failed: 0, removed: 0, conflicts: 0, bookmarks: [],
+    existing: 0, duplicates: 0, unsupported: 0, malformed: 0, review: [],
   };
   const createdAt = Date.now();
 
   for (const row of rows) {
     if (!isSafeUrl(row.url)) {
       preview.failed++;
+      const scheme = /^([a-z][a-z\d+.\-]*):/i.exec(row.url)?.[1];
+      if (scheme && !/^https?$/i.test(scheme)) preview.unsupported++;
+      else preview.malformed++;
       continue;
     }
     const duplicate = seen.get(row.url);
@@ -69,6 +100,12 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
     if (old && (duplicate || mode === 'merge' || !conflict)) {
       seen.set(row.url, old);
       preview.skipped++;
+      if (duplicate) preview.duplicates++;
+      else preview.existing++;
+      preview.review.push(Object.freeze({
+        bookmark: Object.freeze(old), action: duplicate ? 'Duplicate' : 'Saved',
+        alternative: conflict ? Object.freeze(row) : undefined,
+      }));
       continue;
     }
     const item: Bookmark = {
@@ -78,6 +115,9 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
     };
     seen.set(item.url, item);
     preview.bookmarks.push(Object.freeze(item));
+    preview.review.push(Object.freeze({
+      bookmark: item, action: old ? 'Update' : 'New', alternative: old && Object.freeze(old),
+    }));
     if (old) preview.updated++;
     else preview.added++;
   }
@@ -89,6 +129,7 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
     const missing = current.filter(item => !seen.has(item.url));
     plan.removeIds = missing.map(item => item.id!);
     preview.removed = missing.length;
+    for (const bookmark of missing) preview.review.push(Object.freeze({ bookmark: Object.freeze(bookmark), action: 'Remove' }));
     const referenced = new Set(shelves.flatMap(entry => entry.bookmarkIds));
     if (preview.failed) preview.blocked = 'Replace requires a valid file. Merge to skip invalid links.';
     else if (plan.removeIds.some(id => referenced.has(id))) {
@@ -96,9 +137,12 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
     }
   } else if (shelf) {
     preview.shelfName = uniqueName(shelf.name.trim(), shelves.map(item => item.name));
-    plan.shelf = { name: preview.shelfName, purpose: shelf.purpose, urls: shelf.links.map(link => link.url) };
+    preview.shelfPurpose = shelf.purpose;
+    preview.provenance = shelf.provenance;
+    plan.shelf = { name: preview.shelfName, purpose: shelf.purpose, provenance: shelf.provenance, urls: shelf.links.map(link => link.url) };
   }
   Object.freeze(preview.bookmarks);
+  Object.freeze(preview.review);
   plans.set(preview, plan);
   return Object.freeze(preview);
 }
@@ -110,6 +154,7 @@ export async function commitImport(preview: ImportPreview, confirmReplace = fals
 
   await db.transaction('rw', [db.bookmarks, db.embeddings, db.imports, db.shelves, db.state], async () => {
     await checkRevision(plan.revision);
+    if (!plan.shelf && !preview.bookmarks.length && !plan.removeIds.length) return;
     if (preview.mode === 'replace') {
       const affected = [...plan.removeIds, ...preview.bookmarks.flatMap(b => b.id == null ? [] : [b.id])];
       await db.embeddings.where('bookmarkId').anyOf(affected).delete();
@@ -125,7 +170,7 @@ export async function commitImport(preview: ImportPreview, confirmReplace = fals
       if (ids.size !== urls.length) throw new Error('Missing shelf links.');
       await db.shelves.add({
         id: crypto.randomUUID(), name, purpose, bookmarkIds: urls.map(url => ids.get(url)!),
-        source: 'import', revision, createdAt: now, updatedAt: now,
+        source: 'import', originalSource: plan.shelf.provenance, revision, createdAt: now, updatedAt: now,
       });
     }
     const { added, skipped, failed } = preview;

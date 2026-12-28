@@ -207,7 +207,33 @@ it('exports only approved titles, URLs and order, and reimports JSON without ove
   await commitImport(fresh);
   const [restored] = await db.shelves.toArray();
   expect(restored.source).toBe('import');
-  expect(JSON.parse((await exportShelf(restored.id)).json).links).toEqual(links);
+  expect((await exportShelf(restored.id)).json).toEqual(portable.json);
+});
+
+it('separates existing links, in-file duplicates, invalid URLs and unsupported schemes before commit', async () => {
+  const rows = await seed();
+  const plan = await previewImport(html([urls[0], urls[0], 'chrome://settings', '/relative', 'https://', 'https://new.test/']));
+  expect(plan).toMatchObject({ added: 1, existing: 1, duplicates: 1, malformed: 2, unsupported: 1, skipped: 2, failed: 3 });
+  expect(plan.review.map(row => row.action)).toEqual(['Saved', 'Duplicate', 'New']);
+  expect(plan.review[0].bookmark.title).toEqual(rows[0].title);
+  expect(plan.review[1].alternative?.title).toEqual('Title <1>');
+  expect(() => plan.review.reverse()).toThrow();
+  expect(() => { plan.review[0].bookmark.title = 'Changed'; }).toThrow();
+  await save(draft([rows[0].id!]));
+  await expect(commitImport(plan)).rejects.toThrow(/changed/);
+  await commitImport(await previewImport(html()));
+  expect(await libraryRevision()).toBe(2);
+  await undoShelf(2);
+  expect(await db.shelves.count()).toBe(0);
+  expect(await db.bookmarks.toArray()).toEqual(rows);
+});
+
+it('does not expose malformed file contents in parser errors or consume the same import twice', async () => {
+  await expect(previewImport('{private-note')).rejects.toThrow('Invalid JSON. Choose a ShelfEngine shelf export.');
+  const plan = await previewImport(html());
+  await commitImport(plan);
+  await expect(commitImport(plan)).rejects.toThrow(/Preview/);
+  expect(await db.imports.count()).toBe(1);
 });
 
 it('rejects unsafe, duplicate, tampered or unsupported JSON, and refuses obvious signed links', async () => {

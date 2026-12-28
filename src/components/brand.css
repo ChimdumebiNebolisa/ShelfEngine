@@ -1,0 +1,2 @@
+.brand { display:inline-flex; align-items:center; flex:none; gap:10px; color:#121c35; font:800 22px/1 'DM Sans Variable',system-ui,sans-serif; letter-spacing:-.055em }
+.brand svg { color:#2c51cf; height:27px; width:27px; flex:none }

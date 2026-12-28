@@ -21,13 +21,4 @@ for (const ext of ['wasm','mjs']) {
   if (asset && ext === 'wasm') await rename(resolve(outDir,'assets',asset), resolve(outDir,'ort',file));
   else await copyFile(resolve('node_modules/onnxruntime-web/dist',file), resolve(outDir,'ort',file));
 }
-await copyFile('LICENSE', resolve(outDir,'LICENSE.txt'));
-await copyFile('extension/NOTICE.txt', resolve(outDir,'NOTICE.txt'));
-const notices = resolve(outDir, 'licenses');
-await mkdir(notices, {recursive:true});
-for (const pkg of ['@huggingface/transformers','@fontsource-variable/dm-sans','lucide-react','dexie','react','react-dom','scheduler','minisearch']) {
-  await copyFile(resolve('node_modules',pkg,pkg === 'minisearch' ? 'LICENSE.txt' : 'LICENSE'),
-    resolve(notices,pkg.split('/').pop()+'.txt'));
-}
-await copyFile('node_modules/dexie/NOTICE', resolve(notices,'dexie-NOTICE.txt'));
-await copyFile('extension/onnxruntime-LICENSE.txt', resolve(notices,'onnxruntime.txt'));
+await import('./notices.mjs');

@@ -55,7 +55,7 @@ for(const task of tasks){
       run.turnMs.push(Date.now()-start);
    }
    if(!task.action)await review.click();
-   const rows=dialog.locator('ol.review li strong');
+   const rows=dialog.locator('ol.review li a.title');
    const links=await page.locator('.bookmarks a').allTextContents();
    const titles=await rows.allTextContents();
    run.preview=titles;

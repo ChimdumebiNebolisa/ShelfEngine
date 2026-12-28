@@ -17,9 +17,11 @@ The popup’s Find a link tab searches titles, tags, sites and addresses. In the
 
 Use **Plan a reading list** on search results or a selection. It takes at most the first 12 links. A local rule orders titles by reading stage. On supported devices, a separate action calls Chrome’s Prompt API to suggest a new order and stage for each source. Chrome may need a large one-time download. **Stop Gemini Nano** cancels the request. Chrome manages the cache and may continue a component download. Review the order, name, membership and purpose before saving. Undo applies to the most recent shelf change. Saving a page or importing clears that undo.
 
-## Sync and transfer
+## Tabs and transfer
 
-**Sync from Chrome → Preview Chrome bookmarks** requests the optional bookmarks permission, reads one snapshot and releases access. Review the exact new links before importing. The merge only adds missing, valid HTTP or HTTPS addresses. Chrome changes to existing titles, moves and deletions do not overwrite your saved library. Repeat this action for new bookmarks. ShelfEngine never writes to Chrome bookmarks or crawls browser history.
+**New tab** opens independent local searches and shelves. Reset the current tab session from the same menu. Tab state can include local queries, filters, selected IDs, source reasons and drafts for up to seven days since last use. Reload requires new permission for any further directory or bookmark operation. The extension has no public agent controls. Close other versions before an upgrade. To update in place, back up first, keep a copy of the previous distribution, replace its files in the same folder and click Reload at chrome://extensions.
+
+**Import Chrome bookmarks → Preview Chrome bookmarks** requests the optional bookmarks permission, reads one snapshot and releases access. Review the exact new links before importing. The merge only adds missing, valid HTTP or HTTPS addresses. Chrome changes to existing titles, moves and deletions do not overwrite your saved library. Repeat this action for new bookmarks. ShelfEngine never writes to Chrome bookmarks or crawls browser history.
 
 The web app uses a separate origin. To move a shelf between the two, export its JSON and import it with **Import & backup → Merge** at the destination. JSON contains the ordered links, name, purpose and source. It omits private tags. A full HTML backup includes tags and all URLs, including sensitive query strings. Export shelves separately. Back up before removing the extension or changing its folder, either of which can make the old storage unavailable.
 

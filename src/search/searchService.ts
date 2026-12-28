@@ -1,8 +1,9 @@
-import { db, type Bookmark } from '../db';
+import Dexie from 'dexie';
+import { db, libraryRevision, type Bookmark, type Embedding } from '../db';
 import { embedQuery, isCurrentEmbedding } from '../embeddings/embeddingService';
 import { isSafeUrl } from '../import/normalizeUrl';
 import { parseQuery, type ParsedQuery } from './queryParse';
-import { getMiniIndex, MINI_SEARCH_OPTIONS } from './miniIndex';
+import { getMiniIndex, invalidateMiniIndex, MINI_SEARCH_OPTIONS } from './miniIndex';
 import { cosineSimilarity, isJunkTitle, isRecent } from './retrieval';
 
 export type { ParsedQuery } from './queryParse';
@@ -38,15 +39,66 @@ export interface SearchOptions {
   limit?: number;
 }
 
+// Scoped to this document's database. Check the persisted revision even if a
+// second window's change notification has not arrived yet.
+interface Snapshot {
+  revision: number;
+  books: Bookmark[];
+  vectors?: Promise<Embedding[]>;
+}
+
+let current: Snapshot | undefined;
+let generation = 0;
+
+function discardSnapshot() {
+  generation++;
+  current = undefined;
+  invalidateMiniIndex();
+}
+
+db.on('close', discardSnapshot);
+Dexie.on('storagemutated', parts => {
+  const keys = Object.keys(parts);
+  if (keys.some(key => key.startsWith('idb://' + db.name + '/bookmarks/'))) discardSnapshot();
+  else if (current && keys.some(key => key.startsWith('idb://' + db.name + '/embeddings/'))) {
+    current.vectors = undefined;
+  }
+});
+
+async function snapshot(): Promise<Snapshot> {
+  const revision = await libraryRevision();
+  if (current?.revision === revision && !Dexie.currentTransaction) return current;
+  const version = generation;
+  const books = (await db.bookmarks.toArray()).filter(b => b.id != null && isSafeUrl(b.url));
+  const next = { revision, books };
+  if (version === generation && !Dexie.currentTransaction) current = next;
+  return next;
+}
+
+async function vectorsFor(source: Snapshot) {
+  if (source.vectors) return source.vectors;
+  const byId = new Map(source.books.map(b => [b.id!, b]));
+  const pending = db.embeddings.toArray().then(rows =>
+    rows.filter(e => isCurrentEmbedding(e, byId.get(e.bookmarkId))));
+  source.vectors = pending;
+  try {
+    return await pending;
+  } catch (error) {
+    if (source.vectors === pending) source.vectors = undefined;
+    throw error;
+  }
+}
+
 function word(value: string) {
   const literal = value.replace(/[.*+?^{}$()|[\]\\]/g, '\\$&');
-  return new RegExp('(?:^|[^\\p{L}\\p{N}_])' + literal + '(?:$|[^\\p{L}\\p{N}_])', 'iu');
+  return new RegExp('(?:^|[^\\p{L}\\p{M}\\p{N}_])' + literal + '(?:$|[^\\p{L}\\p{M}\\p{N}_])', 'iu');
 }
 
 // Filter once before either path is ranked. Explicit controls and operators intersect.
 function predicate(parsed: ParsedQuery, ui: SearchFilters) {
   const now = Math.floor(Date.now() / 1000);
   const days = ui.dateRange === '7d' ? 7 : ui.dateRange === '30d' ? 30 : 0;
+  const phrases = parsed.phrases.map(word);
   const excluded = parsed.excludeTerms.map(word);
   const groups = parsed.orGroups.map(group => group.map(word));
   return (b: Bookmark) => {
@@ -60,7 +112,7 @@ function predicate(parsed: ParsedQuery, ui: SearchFilters) {
     const matches = (re: RegExp) => fields.some(field => re.test(field));
     if (excluded.some(matches)) return false;
     if (groups.length) return groups.some(group => group.every(matches));
-    return parsed.phrases.every(phrase => fields.some(field => field.toLowerCase().includes(phrase)));
+    return phrases.every(matches);
   };
 }
 
@@ -77,7 +129,7 @@ function explain(bookmark: Bookmark, match: Record<string, string[]>, score: num
     evidence.push(label + ' · ' + terms.join(', '));
     if (evidence.length === 2) break;
   }
-  return { bookmark, score, whyMatched: evidence.join(' / '), reasons,
+  return { bookmark: { ...bookmark }, score, whyMatched: evidence.join(' / '), reasons,
     matchedTerms: Object.keys(match), matchTier: 'strong' };
 }
 
@@ -85,7 +137,11 @@ function lexicalHits(all: Bookmark[], allowed: Map<number, Bookmark>, parsed: Pa
   const mini = getMiniIndex(all);
   const words = parsed.terms.filter(term => !/^(a|an|the|it|in|on|my|to|about|i|for|of|with|how|and|is|at|from)$/.test(term));
   const text = [...words, ...parsed.phrases].join(' ') || parsed.searchText;
-  const raw = mini.search(text, MINI_SEARCH_OPTIONS).filter(hit => allowed.has(hit.id));
+  let raw = mini.search(text, MINI_SEARCH_OPTIONS).filter(hit => allowed.has(hit.id));
+  if (!raw.length && allowed.size) {
+    // Never let a guessed stem displace a direct hit or itself expand fuzzily.
+    raw = mini.search(text, { boost: MINI_SEARCH_OPTIONS.boost }).filter(hit => allowed.has(hit.id));
+  }
   const max = raw[0]?.score || 1;
   const results = new Map<number, SearchResult>();
   for (const hit of raw) {
@@ -111,13 +167,14 @@ export async function search(
   const { signal, onLexical, onFallback, lexicalOnly } = options;
   signal?.throwIfAborted();
   const parsed = parseQuery(query);
-  const all = (await db.bookmarks.toArray()).filter(b => b.id != null && isSafeUrl(b.url));
+  const source = await snapshot();
+  const all = source.books;
   signal?.throwIfAborted();
   const candidates = all.filter(predicate(parsed, filters));
   if (!parsed.searchText) {
     const date = (b: Bookmark) => b.addDate ?? b.createdAt / 1000;
     const rows = candidates.sort((a, b) => date(b) - date(a)).slice(0, options.limit).map(bookmark => ({
-      bookmark, score: 1, whyMatched: 'Saved in ' + (bookmark.folderPath || bookmark.domain), reasons: [],
+      bookmark: { ...bookmark }, score: 1, whyMatched: 'Saved in ' + (bookmark.folderPath || bookmark.domain), reasons: [],
     }));
     onLexical?.(rows);
     return rows;
@@ -128,11 +185,11 @@ export async function search(
   const results = lexicalHits(all, byId, parsed);
   const lexical = ranked(results, limit);
   onLexical?.(lexical);
+  signal?.throwIfAborted();
   if (!candidates.length || lexicalOnly) return lexical;
 
   try {
-    const embeddings = (await db.embeddings.toArray()).filter(e =>
-      isCurrentEmbedding(e, byId.get(e.bookmarkId)));
+    const embeddings = (await vectorsFor(source)).filter(e => byId.has(e.bookmarkId));
     signal?.throwIfAborted();
     if (!embeddings.length) return lexical;
     const vector = await embedQuery(parsed.searchText, signal);
@@ -145,7 +202,7 @@ export async function search(
         results.set(bookmarkId, { ...hit, score: hit.score + 0.52 * similarity });
       } else if (similarity >= 0.32) {
         results.set(bookmarkId, {
-          bookmark: byId.get(bookmarkId)!, score: 0.52 * similarity,
+          bookmark: { ...byId.get(bookmarkId)! }, score: 0.52 * similarity,
           reasons: [{ type: 'semantic' }], matchTier: 'related',
           whyMatched: 'Related by meaning · saved metadata',
         });
@@ -160,7 +217,7 @@ export async function search(
 }
 
 export async function getFilterOptions(): Promise<{ folders: string[]; domains: string[] }> {
-  const bookmarks = (await db.bookmarks.toArray()).filter(b => isSafeUrl(b.url));
+  const { books: bookmarks } = await snapshot();
   const folders = [...new Set(bookmarks.map(b => b.folderPath).filter(Boolean))].sort();
   const domains = [...new Set(bookmarks.map(b => b.domain).filter(Boolean))].sort();
   return { folders, domains };

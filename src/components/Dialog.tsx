@@ -11,7 +11,7 @@ export default function Dialog({ title, close, children }: {
     return () => element.close();
   }, []);
   return <dialog ref={ref} aria-label={title} onCancel={event => { event.preventDefault(); close(); }}>
-    <header><h2>{title}</h2><button aria-label="Close" onClick={close}><X /></button></header>
+    <header role="none"><h2>{title}</h2><button aria-label="Close" onClick={close}><X /></button></header>
     {children}
   </dialog>;
 }

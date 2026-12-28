@@ -47,7 +47,7 @@ export async function exportShelf(id: string): Promise<{ html: string; json: str
       return { title: item.title, url: item.url };
     });
     const data: PortableShelf = {
-      version: 1, name: shelf.name, purpose: shelf.purpose, provenance: shelf.source, links,
+      version: 1, name: shelf.name, purpose: shelf.purpose, provenance: shelf.originalSource ?? shelf.source, links,
     };
     const html = buildBookmarksHtml(links.map(link => ({ ...link, folderPath: shelf.name, addDate: null })));
     return { html, json: JSON.stringify(data, null, 2) };

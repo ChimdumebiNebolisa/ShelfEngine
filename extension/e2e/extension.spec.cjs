@@ -3,7 +3,7 @@ process.env.PW_CHROMIUM_ATTACH_TO_OTHER = '1';
 const { test, chromium, expect } = require('@playwright/test');
 const { readFile } = require('node:fs/promises');
 const path = require('node:path');
-const extension = path.resolve(__dirname, '../../dist-extension');
+const extension = path.resolve(process.env.EXT_BUILD || path.resolve(__dirname, '../../dist-extension'));
 const canary = 'private-bookmark-491b';
 const targetUrl = 'https://example.test:8443/watch?v=7&list=' + canary + '#part-2';
 const otherUrl = 'https://example.test:8443/watch?v=8&list=' + canary + '#part-2';
@@ -11,6 +11,11 @@ const targetTitle = 'Guide to local browser storage';
 const safeTitle = 'Local storage reference & notes';
 const tag = 'bookmarkcanary';
 const button = (root, name) => root.getByRole('button', { name });
+const searchInput = page => page.getByLabel('Search your library', {exact: true});
+const indexButton = page => button(page, /Text search ready|indexed/i).first();
+const capture = (element, name) => element.screenshot({
+  path: path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', name + '.png'),
+});
 test.setTimeout(90000);
 test.use({ actionTimeout: 15000 });
 
@@ -53,7 +58,7 @@ async function launch(inference = false) {
     }));
     const workspace = await context.newPage();
     await workspace.goto(base + '/workspace.html');
-    await expect(workspace.getByLabel('Search bookmarks')).toBeVisible();
+    await expect(searchInput(workspace)).toBeVisible();
     return { cdp, context, base, site, workspace, id: built.id, errors, network, modelTraffic };
   } catch (e) { await context.close(); throw e; }
 }
@@ -113,7 +118,7 @@ test('installed declaration has no automatic access to bookmarks or hosts', asyn
   const run = await launch();
   try {
     const { workspace } = run;
-    await expect(button(workspace, /Semantic index/i).first()).toBeVisible();
+    await expect(indexButton(workspace)).toBeVisible();
     await expect(button(workspace, /Import & backup/i)).toBeVisible();
     await expect(workspace.getByText('Sample library', { exact: true })).toHaveCount(0);
     await expect(workspace.getByLabel('Ask the sample agent')).toHaveCount(0);
@@ -133,9 +138,16 @@ test('real toolbar invocation fills title, cancels cleanly, saves to shared Inde
     expect(await library(workspace)).toEqual([]);
     const action = await popupAction(run);
     await action.getByLabel('Title', { exact: true }).fill(safeTitle);
-    await action.getByLabel(/Tags/i).fill(tag + ', research');
-    await action.locator('.popup').screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'popup.png')});
+    const input = action.getByLabel('Tags', {exact: true});
+    await input.fill(tag);
+    await input.press(',');
+    await input.fill('research');
+    await input.press('Enter');
+    await expect(button(action, 'Open workspace')).toBeInViewport({ratio:1});
+    await capture(action.locator('.popup'), 'popup');
     await button(action, /Save link/i).click();
+    await expect(action.getByRole('heading', { name: 'Link saved' })).toBeVisible();
+    await capture(action.locator('.popup'), 'popup-success');
     await expect.poll(async () => (await library(workspace)).length).toBe(1);
     const [saved] = await library(workspace);
     expect(saved.url).toBe(targetUrl);
@@ -143,15 +155,24 @@ test('real toolbar invocation fills title, cancels cleanly, saves to shared Inde
     expect(JSON.stringify(saved)).toContain(tag);
     await workspace.bringToFront();
     await workspace.reload();
-    const query = workspace.getByLabel('Search bookmarks');
+    const query = searchInput(workspace);
     await query.fill(tag); await query.press('Enter');
     await expect(workspace.getByRole('link', { name: safeTitle })).toHaveAttribute('href', targetUrl);
     const again = await popupAction(run, targetUrl, safeTitle);
-    await expect(again.getByLabel('Tags')).toHaveValue(tag + ', research');
+    await expect(button(again, 'Remove ' + tag)).toBeVisible();
+    await expect(button(again, 'Remove research')).toBeVisible();
     await expect(button(again, /Update link/i)).toBeVisible();
     await button(again, /Find a link/).click();
     await again.getByLabel('Search bookmarks').fill(tag);
     await expect(again.getByRole('link', { name: safeTitle })).toHaveAttribute('href', targetUrl);
+    await expect(again.getByText('tag · ' + tag)).toBeVisible();
+    await capture(again.locator('.popup'), 'popup-find');
+    await again.keyboard.press('ArrowDown');
+    await expect(again.getByRole('link', { name: safeTitle })).toBeFocused();
+    await again.keyboard.press('ArrowUp');
+    await expect(again.getByLabel('Search bookmarks')).toBeFocused();
+    await button(again, 'Clear search').click();
+    await expect(again.getByLabel('Search bookmarks')).toHaveValue('');
     await again.close();
     await workspace.bringToFront();
     expect((await library(workspace)).filter(row => row.url === targetUrl)).toHaveLength(1);
@@ -200,11 +221,103 @@ async function fixtures(page, allow) {
   }, { allow, first: targetUrl, second: otherUrl });
 }
 async function clickChrome(workspace) {
-  await button(workspace, /^Sync from Chrome/i).click();
+  await button(workspace, /^Import Chrome bookmarks/i).first().click();
   const dialog = workspace.getByRole('dialog');
   await button(dialog, /Preview Chrome bookmarks/i).click();
   return dialog;
 }
+
+test('synthetic stale Chrome snapshot, failed read and failed release never commit a bookmark', async () => {
+  const run = await launch();
+  try {
+    const { workspace } = run;
+    await fixtures(workspace, true);
+    const dialog = await clickChrome(workspace);
+    await expect(dialog).toContainText('2 new');
+    const popup = await popupAction(run);
+    await button(popup, 'Save link').click();
+    await expect(popup.getByRole('status')).toContainText('Saved');
+    await workspace.bringToFront();
+    await button(dialog, 'Import new links').click();
+    await expect(dialog.getByRole('alert')).toContainText('library changed');
+    expect((await library(workspace)).map(row => row.url)).toEqual([targetUrl]);
+    await workspace.keyboard.press('Escape');
+    await fixtures(workspace, true);
+    await workspace.evaluate(() => { chrome.bookmarks.getTree = async () => { throw new Error('Read failed'); }; });
+    await clickChrome(workspace);
+    await expect(dialog.getByRole('alert')).toContainText('Read failed');
+    expect(await workspace.evaluate(() => window.testEvents)).toEqual([['request', ['bookmarks']], ['remove', ['bookmarks']]]);
+    await workspace.keyboard.press('Escape');
+    await fixtures(workspace, true);
+    await workspace.evaluate(() => { chrome.permissions.remove = async () => false; });
+    await clickChrome(workspace);
+    await expect(dialog.getByRole('alert')).toContainText('permission removal');
+    await expect(button(dialog, 'Import new links')).toHaveCount(0);
+    expect((await library(workspace)).map(row => row.url)).toEqual([targetUrl]);
+    await checkQuiet(run);
+  } finally { await run.context.close(); }
+});
+
+test('native restricted page action offers only local search', async () => {
+  const run = await launch();
+  try {
+    const { site, cdp, context, id } = run;
+    await site.bringToFront();
+    await site.goto('chrome://version/');
+    const { targetInfos } = await cdp.send('Target.getTargets', {filter: [{type: 'tab'}]});
+    const tab = targetInfos.find(x => x.url.startsWith('chrome://version'));
+    expect(tab).toBeDefined();
+    const opened = context.waitForEvent('page');
+    await cdp.send('Extensions.triggerAction', { id, targetId: tab.targetId });
+    const popup = await opened;
+    await expect(button(popup, 'Save page')).toBeDisabled();
+    await expect(button(popup, 'Save link')).toHaveCount(0);
+    await expect(popup.getByText(/Only regular HTTP/)).toBeVisible();
+    await expect(popup.getByLabel('Search bookmarks')).toBeFocused();
+    await capture(popup.locator('.popup'), 'popup-restricted');
+    expect(await library(run.workspace)).toEqual([]);
+    await checkQuiet(run);
+  } finally { await run.context.close(); }
+});
+
+test('duplicate edit, local suggestions and deliberate keyboard opening in native popup', async () => {
+  const run = await launch();
+  try {
+    const { context, workspace } = run;
+    const first = await popupAction(run);
+    await button(first, 'local').click();
+    await expect(button(first, 'Remove local')).toBeVisible();
+    await button(first, 'Save link').click();
+    await expect(first.getByRole('status')).toContainText('Saved');
+    const edit = await popupAction(run);
+    await expect(button(edit, 'Update link')).toBeVisible();
+    await button(edit, 'Remove local').click();
+    await edit.getByLabel('Title', {exact:true}).fill(safeTitle);
+    await edit.getByLabel('Tags', {exact: true}).fill(tag);
+    await button(edit, 'Update link').click();
+    await expect(edit.getByRole('heading', {name: 'Link updated'})).toBeVisible();
+    expect(await library(workspace)).toEqual([expect.objectContaining({title:safeTitle, tags:tag, url:targetUrl})]);
+    await button(edit, 'Find a link').click();
+    const input = edit.getByLabel('Search bookmarks');
+    for (const term of ['example', 'notes', 'watch', tag]) {
+      await input.fill(term);
+      await expect(edit.getByRole('link', {name: safeTitle})).toHaveAttribute('href', targetUrl);
+    }
+    await input.fill('xyznoresults');
+    await expect(edit.getByText(/No matches/)).toBeVisible();
+    await input.fill(tag);
+    await expect(edit.getByRole('link')).toBeVisible();
+    await input.press('ArrowDown');
+    await expect(edit.getByRole('link')).toBeFocused();
+    expect(run.network).toEqual([]);
+    await context.route('https://example.test:8443/watch*', route => route.fulfill({ contentType:'text/html', body:'Synthetic landing page' }));
+    const opened = context.waitForEvent('page');
+    await edit.keyboard.press('Enter');
+    const page = await opened;
+    await expect(page).toHaveURL(targetUrl);
+    await checkQuiet(run);
+  } finally { await run.context.close(); }
+});
 
 for (const allowed of [false, true]) test('Chrome import with synthetic API ' + (allowed ? 'approval, cancellation and confirmed add-only merge' : 'denial'), async () => {
   const run = await launch();
@@ -216,12 +329,16 @@ for (const allowed of [false, true]) test('Chrome import with synthetic API ' + 
     await expect.poll(events).toContainEqual(['request', ['bookmarks']]);
     if (!allowed) {
       await expect(dialog.getByRole('alert')).toBeVisible();
+      await capture(dialog, 'chrome-denied');
       expect(await events()).not.toContainEqual(['read']);
       expect(await library(workspace)).toEqual([]);
     } else {
       await expect.poll(events).toContainEqual(['read']);
       await expect.poll(events).toContainEqual(['remove', ['bookmarks']]);
       await expect(dialog).toContainText('2 new');
+      await expect(dialog).toContainText('0 already saved');
+      await expect(dialog).toContainText('1 duplicate in snapshot');
+      await expect(dialog).toContainText('1 unsupported');
       expect(await library(workspace)).toEqual([]);
       await dialog.screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'chrome-preview.png')});
       await workspace.keyboard.press('Escape');
@@ -235,6 +352,7 @@ for (const allowed of [false, true]) test('Chrome import with synthetic API ' + 
       expect(saved[0].title).toBe('Reference <A>');
       await clickChrome(workspace);
       await expect(dialog).toContainText('0 new');
+      await expect(dialog).toContainText('2 already saved');
       await expect(button(dialog, /Import new links/)).toBeDisabled();
       expect(await library(workspace)).toEqual(saved);
       expect((await events()).filter(([kind]) => kind === 'write')).toEqual([]);
@@ -248,10 +366,11 @@ test('native popup rejects oversized tags, then opens a selected link for shelf 
   const run = await launch();
   try {
     const popup = await popupAction(run);
-    const input = popup.getByLabel('Tags');
+    const input = popup.getByLabel('Tags', {exact: true});
     await input.fill('one,two,three,four,five,six,seven,eight,nine');
     await button(popup, /Save link/).click();
     await expect(popup.getByRole('status')).toContainText(/eight tags/);
+    await capture(popup.locator('.popup'), 'popup-invalid');
     expect(await library(run.workspace)).toEqual([]);
     await input.fill('research, Research, utility');
     await button(popup, /Save link/).click();
@@ -266,7 +385,7 @@ test('native popup rejects oversized tags, then opens a selected link for shelf 
     await expect(shelf.getByRole('heading', {name: 'Extension acceptance'})).toBeVisible();
     await button(shelf, /Undo last change/).click();
     await button(shelf.getByRole('dialog'), /Undo change/).click();
-    await expect(shelf.getByRole('heading', {name: 'My bookmarks'})).toBeVisible();
+    await expect(shelf.getByRole('heading', {name: 'All bookmarks'})).toBeVisible();
     const rows = await library(shelf);
     expect(rows).toHaveLength(1);
     expect(rows[0].tags).toBe('research, utility');
@@ -278,6 +397,88 @@ test('native popup rejects oversized tags, then opens a selected link for shelf 
     expect(file).toContain(targetUrl.replace('&', '&amp;'));
     await checkQuiet(run);
   } finally { await run.context.close(); }
+});
+
+test('explicit extension to private web and back transfer preserves source, order and tags isolation', async () => {
+  test.skip(!process.env.EXT_WEB_BASE, 'Requires ShelfEngine web server');
+  const run = await launch();
+  const { context, workspace } = run;
+  const origin = new URL(process.env.EXT_WEB_BASE).origin;
+  async function choose(page, name, text) {
+    await page.locator('nav.rail').getByRole('button', { name: 'Import & backup' }).click();
+    const panel = page.getByRole('region', {name: 'Import & backup'});
+    await panel.getByLabel('Choose bookmarks file').setInputFiles({
+      name, mimeType: name.endsWith('.json') ? 'application/json' : 'text/html', buffer: Buffer.from(text),
+    });
+    await expect(panel.getByRole('heading', {name: 'Import preview'})).toBeVisible();
+    return panel;
+  }
+  async function exportShelf(page, name) {
+    await expect(page.getByRole('heading', {name, exact:true})).toBeVisible();
+    await button(page, /^Export$/).click();
+    const dialog = page.getByRole('dialog');
+    const download = page.waitForEvent('download');
+    await button(dialog, /Download JSON/).click();
+    const json = await readFile(await (await download).path(), 'utf8');
+    await page.keyboard.press('Escape');
+    return json;
+  }
+  const name = 'Browser storage';
+  const purpose = 'Compare the two approaches';
+  const links = [{title:'Second', url:otherUrl},{title:'First', url:targetUrl}];
+  try {
+    await context.route(url => url.origin === origin, route => {
+      const req = route.request();
+      const data = req.url() + JSON.stringify(req.headers()) + (req.postData() || '');
+      if (data.includes(canary) || data.includes(tag) || new URL(req.url()).pathname.startsWith('/api/')) {
+        run.errors.push('Unexpected private request');
+        return route.abort();
+      }
+      return route.continue();
+    });
+    const web = await context.newPage();
+    await web.goto(origin + '/?library=private');
+    await expect(searchInput(web)).toBeVisible();
+    const html = '<dl>' + [...links].reverse().map(link =>
+      '<dt><a tags="' + tag + '" href="' + link.url.replace('&', '&amp;') + '">' + link.title + '</a>').join('') + '</dl>';
+    const plan = await choose(workspace, 'links.html', html);
+    await button(plan, 'Import 2 links').click();
+    for (const link of [...links].reverse()) await workspace.getByRole('checkbox', { name: 'Select ' + link.title }).check();
+    await button(workspace, /^Add to shelf$/).click();
+    const review = workspace.getByRole('dialog');
+    await review.getByLabel('Shelf name').fill(name);
+    await review.getByLabel('Purpose').fill(purpose);
+    await button(review, 'Move up Second').click();
+    await button(review, 'Create shelf').click();
+    const json = await exportShelf(workspace, name);
+    expect(JSON.parse(json)).toEqual({version:1, name, purpose, provenance:'manual', links});
+    expect(json).not.toContain(tag);
+    expect(await library(web)).toEqual([]);
+    await web.bringToFront();
+    const preview = await choose(web, 'shelf.json', json);
+    await expect(preview).toContainText(name);
+    await expect(preview).toContainText(purpose);
+    await expect(preview.locator('.import-link strong')).toHaveText(links.map(link => link.title));
+    await expect(preview).toContainText('2 new');
+    expect(await library(web)).toEqual([]);
+    await capture(web,'shelf-to-private-web');
+    await button(preview, 'Import shelf').click();
+    await button(web.locator('nav.rail'), name).click();
+    const returned = await exportShelf(web, name);
+    expect(returned).toEqual(json);
+    expect((await library(web)).every(row => !row.tags)).toBe(true);
+    await workspace.bringToFront();
+    const incoming = await choose(workspace, 'shelf.json', returned);
+    await expect(incoming).toContainText(name + ' (2)');
+    await expect(incoming).toContainText('2 already saved');
+    await capture(workspace,'shelf-to-extension');
+    await button(incoming, 'Import shelf').click();
+    await button(workspace.locator('nav.rail'), name + ' (2)').click();
+    expect(JSON.parse(await exportShelf(workspace,name + ' (2)'))).toEqual({...JSON.parse(json),name:name + ' (2)'});
+    expect((await library(workspace)).map(row => row.tags)).toEqual([tag,tag]);
+    expect((await library(web)).map(row => row.url)).toEqual(links.map(row => row.url));
+    await checkQuiet(run);
+  } finally { await context.close(); }
 });
 
 test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a paraphrase', async () => {
@@ -302,24 +503,25 @@ test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a
     });
     workspace.on('worker', w => console.log('Extension worker', new URL(w.url()).pathname));
     await button(workspace,/Import & backup/).click();
-    const dialog = workspace.getByRole('dialog');
+    const panel = workspace.getByRole('region', { name: 'Import & backup' });
     const html = '<dl><dt><h3>Private ' + canary + '</h3><dl>' +
       '<dt><a href="https://example.test/a?item=' + canary + '">Car maintenance and vehicle repair</a>' +
       '<dt><a href="https://example.test/b">Household budgeting and accounting</a>' +
       '<dt><a href="https://example.test/c">Sourdough bakery recipes</a></dl></dl>';
-    await dialog.getByLabel('Choose bookmarks file').setInputFiles({
+    await panel.getByLabel('Choose bookmarks file').setInputFiles({
       name:'synthetic.html', mimeType:'text/html',buffer:Buffer.from(html),
     });
-    await expect(dialog).toContainText('3 new');
-    await button(dialog, /Confirm import/).click();
-    await expect(dialog).not.toBeVisible();
+    await expect(panel).toContainText('3 new');
+    await button(panel, /Import 3 links/).click();
+    await expect(panel).not.toBeVisible();
     expect(requests).toEqual([]);
-    const query = workspace.getByLabel('Search bookmarks');
+    const query = searchInput(workspace);
     const paraphrase = 'fix broken automobile';
     await query.fill(paraphrase); await query.press('Enter');
     await expect(workspace.getByRole('heading',{name:/No matching links/})).toBeVisible();
-    await button(workspace, /Semantic index/).click();
+    await indexButton(workspace).click();
     expect(modelTraffic).toEqual([]);
+    const dialog = workspace.getByRole('dialog');
     const start = Date.now();
     await button(dialog, /Build local index/).click();
     await expect(dialog.getByRole('status')).toContainText(/ready|unavailable|failed|Retry|cancelled/i, { timeout: 110000 });
@@ -335,7 +537,7 @@ test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a
       throw new Error('MiniLM unavailable: ' + status);
     }
     await query.fill(paraphrase); await query.press('Enter');
-    await expect(workspace.getByText(paraphrase, {exact:true})).toBeVisible();
+    await expect(workspace.getByRole('heading', {name:paraphrase, exact:true})).toBeVisible();
     await expect(workspace.getByRole('main').getByRole('link').first()).toContainText('Car maintenance', {timeout:18000});
     await expect(workspace.getByText(/Related by meaning/).first()).toBeVisible();
     console.log('After indexing, zero lexical hits became:', await workspace.getByRole('main').getByRole('link').allTextContents());
@@ -360,7 +562,7 @@ test('blocked model download leaves the saved metadata and lexical search intact
     await workspace.reload();
     await expect(workspace.getByRole('link', {name:targetTitle})).toBeVisible();
     const before = await library(workspace);
-    await button(workspace, /Semantic index/).click();
+    await indexButton(workspace).click();
     expect(network).toEqual([]);
     const dialog = workspace.getByRole('dialog');
     await button(dialog, /Build local index/).click();
@@ -368,7 +570,7 @@ test('blocked model download leaves the saved metadata and lexical search intact
     console.log('Blocked model message', await dialog.getByRole('status').innerText());
     await dialog.screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'index-unavailable.png')});
     await workspace.keyboard.press('Escape');
-    const input = workspace.getByLabel('Search bookmarks');
+    const input = searchInput(workspace);
     await input.fill('storage'); await input.press('Enter');
     await expect(workspace.getByRole('link',{name:targetTitle})).toHaveAttribute('href', targetUrl);
     expect(await library(workspace)).toEqual(before);

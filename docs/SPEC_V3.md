@@ -1,5 +1,7 @@
 # V3 product contract
 
+[The 3.2 workspace guide](TABBED_WORKSPACE.md) describes the current UI, session retention, migration and release workflow. The approval and namespace rules below continue to apply.
+
 The current release adds [local reading lists and citation checks](LOCAL_AI.md) and replaces the extension bridge with a [standalone MV3 library](../extension/README.md). Private planning can use Gemini Nano through Chrome's Prompt API without contacting the public agent. The two web libraries and extension have separate storage.
 
 The working unit is a shelf of links with a purpose, order and source. The app runs without sign-in. Search is restricted to saved metadata. The application never fetches the pages in a library. V3 supersedes the V2 constraints on a retrieval-only chat, URL normalization, extension bridge and serverless inference. The previous architecture, guardrails and milestone documents remain the historical record.

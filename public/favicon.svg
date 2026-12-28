@@ -1,7 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#1a1a2e"/>
-  <!-- Shelf / book spines -->
-  <rect x="6" y="10" width="5" height="14" rx="1" fill="#7eb8da"/>
-  <rect x="13" y="8" width="6" height="16" rx="1" fill="#7eb8da"/>
-  <rect x="21" y="11" width="5" height="13" rx="1" fill="#7eb8da"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+  <rect width="36" height="36" rx="7" fill="#3056ce"/>
+  <path d="M5 6h5v24H5zM14 6h4v24h-4zM21 7l4.5-1.3L31 29l-4.5 1.3z" fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round"/>
 </svg>

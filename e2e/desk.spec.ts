@@ -1,0 +1,143 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+
+const button = (p:Page, name:string) => p.getByRole('button',{name,exact:true});
+const tab = (p:Page, name:string) => p.getByRole('tab',{name,exact:true});
+async function search(p:Page,q:string) {
+  await button(p,'New tab').click();
+  await button(p,'New search').click();
+  await p.getByLabel('Search your library').fill(q);
+  await button(p,'Search').click();
+  await expect(p.locator('.bookmarks .reason').first()).toBeVisible();
+}
+test('two local searches retain separate results, selection, scroll, mode and evidence across reload and close',async({page})=>{
+  await page.goto('/');
+  await page.locator('.bookmarks a').first().waitFor();
+  await page.locator('main').evaluate(el=>{el.scrollTop=510;});
+  await search(page,'agentic');
+  const titles=await page.locator('.bookmarks a').allTextContents();
+  await page.locator('.bookmarks input').first().check();
+  await search(page,'accessibility');
+  await expect(page.locator('.bookmarks input:checked')).toHaveCount(0);
+  await tab(page,'agentic').click();
+  await expect(page.locator('.bookmarks a')).toHaveText(titles);
+  await expect(page.locator('.bookmarks input:checked')).toHaveCount(1);
+  await page.reload();
+  await expect(tab(page,'agentic')).toHaveAttribute('aria-selected','true');
+  await expect(page.getByLabel('Search your library')).toHaveValue('agentic');
+  await expect(page.locator('.bookmarks .reason').first()).toBeVisible();
+  await expect(page.locator('.bookmarks input:checked')).toHaveCount(1);
+  await tab(page,'agentic').press('ArrowRight');
+  await expect(tab(page,'accessibility')).toBeFocused();
+  await tab(page,'accessibility').press('Delete');
+  await expect(tab(page,'accessibility')).toHaveCount(0);
+  await button(page,'New tab').click();
+  await button(page,'Reopen closed tab').click();
+  await expect(page.getByLabel('Search your library')).toHaveValue('accessibility');
+  await tab(page,'All bookmarks').click();
+  await expect.poll(()=>page.locator('main').evaluate(el=>el.scrollTop)).toBeGreaterThan(400);
+  await expect(page.getByLabel('Ask the sample agent')).toBeVisible();
+});
+
+test('review is a persistent draft, discarding requires confirmation and reopening never approves',async({page})=>{
+  await page.goto('/');
+  await search(page,'accessibility');
+  await button(page,'Plan a reading list').click();
+  await page.getByLabel('Reading goal').fill('Accessibility lab');
+  await button(page,'Review reading list').click();
+  await page.getByLabel('Shelf name').fill('Keyboard workshop');
+  await page.getByRole('button',{name:/Move down/}).first().click();
+  const titles=await page.locator('.review a').allTextContents();
+  await page.reload();
+  await expect(page.locator('.review a')).toHaveText(titles);
+  await expect(page.getByLabel('Shelf name')).toHaveValue('Keyboard workshop');
+  await tab(page,'Reading list Unsaved draft').press('Delete');
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel'}).click();
+  await expect(page.locator('.review a')).toHaveText(titles);
+  await button(page,'Back to plan').click();
+  await expect(page.locator('.reading a')).toHaveText(titles);
+  await button(page,'Review reading list').click();
+  await expect(page.getByLabel('Shelf name')).toHaveValue('Keyboard workshop');
+  await button(page,'Cancel').click();
+  await button(page,'Discard draft').click();
+  await expect(page.locator('.shelves b')).toHaveCount(0);
+  await expect(page.locator('.review')).toHaveCount(0);
+});
+
+test('switching during sample inference and peer discovery never replays a grant or prompt',async({page})=>{
+  let peers=0, attempts=0;
+  let release!:()=>void;
+  const gate=new Promise<void>(res=>{release=res;});
+  await page.route('**/api/chat/completions',async route=>{attempts++; await gate; await route.abort();});
+  await page.route('https://agent-atlas-phi.vercel.app/**',async route=>{peers++;await gate;await route.abort();});
+  await page.goto('/');
+  await button(page,'Browser agents').click();
+  await button(page,'Search').click();
+  await expect.poll(()=>attempts).toBe(1);
+  await tab(page,'All bookmarks').click();
+  await button(page,'Find public agents').click();
+  expect(peers).toBe(0);
+  await button(page,'Allow once').click();
+  await expect.poll(()=>peers).toBe(1);
+  await tab(page,'All bookmarks').click();
+  release();
+  await expect(page.locator('.bookmarks li')).toHaveCount(30);
+  await page.reload();
+  await tab(page,'Public agents').click();
+  await expect(button(page,'Allow once')).toBeEnabled();
+  await expect(page.locator('nav b')).toHaveCount(0);
+  expect(peers).toBe(1);
+  expect(attempts).toBe(1);
+  expect(await page.evaluate(()=>localStorage.getItem('shelfengine:tabs:v1:sample'))).not.toContain('Make a shelf');
+});
+
+test('malformed or cross-namespace sessions cannot add public controls to the private collection',async({page})=>{
+  await page.goto('/?library=private');
+  await expect(page.locator('h1')).toBeVisible();
+  for (const bad of ['{', JSON.stringify({v:1,scope:'sample',at:Date.now(),tabs:[{kind:'peer',id:'bad'}]})]) {
+    await page.addInitScript(value=>localStorage.setItem('shelfengine:tabs:v1:private',value),bad);
+    await page.reload();
+    await expect(page.getByRole('tab')).toHaveCount(1);
+    await expect(button(page,'Ask agent')).toHaveCount(0);
+    await expect(button(page,'Find public agents')).toHaveCount(0);
+    await expect(page.getByLabel('Search your library')).toBeVisible();
+  }
+});
+
+test('active reading sources match visible sort and follow a phone review back to its sheet',async({page})=>{
+  await page.goto('/');
+  await button(page,'Local search').click();
+  await button(page,'Plan a reading list').click();
+  await page.getByLabel('Sort results').selectOption('title');
+  const sorted=await page.locator('.bookmarks a').allTextContents();
+  expect((await page.locator('.reading a').allTextContents()).sort()).toEqual(sorted.slice(0,12).sort());
+  const issues=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
+  expect(issues.violations.map(v=>v.id)).toEqual([]);
+  await page.setViewportSize({width:390,height:840});
+  await page.getByLabel('Reading goal').fill('Test the first twelve');
+  await button(page,'Review reading list').click();
+  await button(page,'Back to plan').click();
+  await expect(page.getByRole('dialog').getByLabel('Reading goal')).toHaveValue('Test the first twelve');
+  await expect(page.locator('.reading li')).toHaveCount(12);
+});
+
+test('the new tab menu, overflow and drawer fit at all target widths',async({page})=>{
+  await page.goto('/');
+  for (let n=0;n<6;n++) {
+    await button(page,'New tab').click();
+    await button(page,'New search').click();
+  }
+  for (const width of [320,360,390,768,834,1024,1280,1440,1920]) {
+    await page.setViewportSize({width,height:800});
+    await button(page,'New tab').click();
+    const box=await page.locator('.popover').boundingBox();
+    expect(box && box.x>=0 && box.x+box.width<=width).toBeTruthy();
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width<610) {
+      await page.locator('.tabPicker').click();
+      await expect(page.getByRole('dialog').getByRole('button',{name:/Close tab/})).toHaveCount(7);
+      await page.keyboard.press('Escape');
+    }
+  }
+});

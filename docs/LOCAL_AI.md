@@ -1,5 +1,7 @@
 # Reading lists, evidence and private execution
 
+Start with the [3.2 workspace guide](TABBED_WORKSPACE.md) and the [installed extension benchmark](../evaluation/nano.md). The earlier four-task evaluation below is retained for comparison. The newer evaluation separately identifies real native inference, title rules, text retrieval and unavailable devices.
+
 The root app keeps its published Open Agentic Web runtime and its no-key MiniLM intent route. The optional planner works on either library and in the installed extension. It has no access to the remote agent’s tools. The two web databases and the extension database remain separate.
 
 ## Trace one request

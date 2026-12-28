@@ -11,7 +11,7 @@ test('without Nano, refine a cited plan, decline it, save it, reopen, and undo',
   await expect(page.getByLabel('Reading goal')).toHaveValue('Reading list');
   await button('Cancel').click();
   await button('Local search').click();
-  await page.getByLabel('Search bookmarks').fill('accessibility');
+  await page.getByLabel('Search your library').fill('accessibility');
   await button('Search').click();
   await button('Plan a reading list').click();
   await expect(page.getByText(/Gemini Nano is unavailable/)).toBeVisible();
@@ -28,6 +28,7 @@ test('without Nano, refine a cited plan, decline it, save it, reopen, and undo',
   await page.getByLabel('Reading goal').fill('Keyboard review');
   await button('Review reading list').click();
   await button('Cancel').click();
+  await button('Discard draft').click();
   await expect(page.locator('nav b')).toHaveCount(0);
   await button('Plan a reading list').click();
   await page.getByLabel('Reading goal').fill('Keyboard review');
@@ -55,7 +56,7 @@ test('private duplicate review keeps variants, restricts the list and never call
   const links = ['?v=1#top','?v=1&utm_campaign=hidden-410#end','?v=2'].map((part,i) =>
     '<dt><a href="https://test.example/watch' + part + '">Tutorial hidden-410 ' + i + '</a></dt>');
   await page.getByLabel('Choose bookmarks file').setInputFiles({name:'research.html',mimeType:'text/html',buffer:Buffer.from('<dl>'+links.join('')+'</dl>')});
-  await page.getByText('Confirm import').click();
+  await page.getByText('Import 3 links').click();
   await page.getByRole('button',{name:/Possible duplicates 1/}).click();
   await expect(page.locator('dialog input')).toHaveCount(2);
   await page.locator('dialog input').first().check();
@@ -65,7 +66,7 @@ test('private duplicate review keeps variants, restricts the list and never call
   await page.getByText('Plan a reading list').click();
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({width,height:790});
-    expect(await page.locator('dialog').evaluate(d => d.scrollWidth <= d.clientWidth)).toBeTruthy();
+    expect(await page.locator('.planner:visible').evaluate(d => d.scrollWidth <= d.clientWidth)).toBeTruthy();
   }
   const issues = await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   expect(issues.violations.map(issue=>issue.id)).toEqual([]);
@@ -92,11 +93,11 @@ test('explicit setup can be cancelled and a malformed response cannot write a sh
   await page.getByText('Plan a reading list').click();
   const run = page.getByRole('button', {name:'Set up and run Gemini Nano'});
   await run.click();
-  await expect(page.locator('dialog [role=status]')).toContainText('Download complete');
+  await expect(page.locator('.planner [role=status]')).toContainText('Download complete');
   await page.getByText('Stop Gemini Nano').click();
-  await expect(page.locator('dialog [role=status]')).toContainText('Cancelled');
+  await expect(page.locator('.planner [role=status]')).toContainText('Cancelled');
   await run.click();
-  await expect(page.locator('dialog [role=status]')).toContainText('No usable answer');
+  await expect(page.locator('.planner [role=status]')).toContainText('No usable answer');
   await page.keyboard.press('Escape');
   await expect(page.locator('nav b')).toHaveCount(0);
 });
@@ -119,10 +120,10 @@ test('selection crossing searches uses the selected folder with a valid length',
   await page.getByRole('button',{name:'Import & backup'}).click();
   const file='<dl><dt><h3>' + 'Climate'.repeat(19) + '</h3><dl><dt><a href="https://a.example/">Weather topics</a></dl></dt><dt><a href="https://b.example/">Physics</a></dl>';
   await page.getByLabel('Choose bookmarks file').setInputFiles({name:'source.html',mimeType:'text/html',buffer:Buffer.from(file)});
-  await page.getByText('Confirm import').click();
+  await page.getByText('Import 2 links').click();
   await page.getByLabel('Select Weather topics').check();
-  await page.getByLabel('Search bookmarks').fill('Physics');
-  await page.getByLabel('Search bookmarks').press('Enter');
+  await page.getByLabel('Search your library').fill('Physics');
+  await page.getByLabel('Search your library').press('Enter');
   await expect(page.locator('.bookmarks li')).toHaveCount(1);
   await page.getByText('Plan selected links (1)').click();
   await expect(page.getByLabel('Reading goal')).toHaveValue('Climate'.repeat(19).slice(0,100));

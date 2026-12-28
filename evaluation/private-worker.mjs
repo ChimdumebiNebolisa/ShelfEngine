@@ -29,13 +29,13 @@ try {
     '<dt><a href="https://' + canary + '.example/test">Balcony gardening ' + canary + '</a>' +
     '<dt><a href="https://others.example/test">Browser programming</a></dl></dl>';
   await input.setInputFiles({ name:'private.html', mimeType:'text/html', buffer:Buffer.from(html) });
-  await action('Confirm import').click();
+  await action('Import 2 links').click();
   await expect(page.getByRole('link', { name:'Balcony gardening ' + canary })).toBeVisible();
   await action('Text search ready').click();
   await action('Build local index').click();
   await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Index ready.', { timeout:100000 });
   await action('Close').click();
-  const field = page.getByRole('textbox', { name:'Search bookmarks' });
+  const field = page.getByRole('textbox', { name:'Search your library' });
   await field.fill(canary + ' garden');
   await field.press('Enter');
   await expect(page.getByRole('main').getByRole('link').first()).toHaveText('Balcony gardening ' + canary);
