@@ -5,7 +5,7 @@ import { db, libraryRevision } from '../src/db';
 import { captureLink, suggestedTags, tagsFrom } from '../src/import/capture';
 import { backupHtml, commitImport, previewImport } from '../src/import/importService';
 import { search } from '../src/search/searchService';
-import { availability, nanoOrder, validateOrder } from '../src/nano';
+import { availability, nanoOrder } from '../src/nano';
 import { connections, duplicateGroups, readingOrder, refine } from '../src/research';
 
 const books = ['Browser testing guide', 'Browser basics', 'Browser checklist'].map((title, i) => ({
@@ -38,18 +38,27 @@ it('grounds shared terms, stage order and successive refinements in the current 
   expect(() => refine(list, 'save everything')).toThrow();
 });
 
-it('accepts only a permutation of current positions with allowed reading stages', () => {
-  const a = { source: 1, stage: 'Concepts' };
-  const b = { source: 2, stage: 'Practice' };
-  const c = { source: 3, stage: 'Reference' };
-  const parse = (items: object[]) => validateOrder(JSON.stringify({ items }), books);
-  expect(parse([b,a,c]).map(x => x.book)).toEqual([books[1],books[0],books[2]]);
-  for (const bad of [[a,b], [a,a,b], [{...a, source:0},b,c], [a,b,{...c, source:4}],
-    [a,b,{...c, stage:'Commit'}], [a,b,{...c, url:'https://other.test'}], [a,b,{...c, source:'3'}]]) {
-    expect(() => parse(bad)).toThrow();
+it('allows only remaining sources and returns a complete order with verified stages', async () => {
+  const first = { next: 'B', stage: 'Concepts' };
+  const second = { next: 'A', stage: 'Practice' };
+  const last = { next: 'C', stage: 'Reference' };
+  const run = async (answers: unknown[]) => {
+    const prompt = vi.fn(async () => JSON.stringify(answers.shift()));
+    const destroy = vi.fn();
+    vi.stubGlobal('LanguageModel', { create: async () => ({ destroy, prompt }) });
+    try { return await nanoOrder(books, 'test', new AbortController().signal, vi.fn()); }
+    finally { expect(destroy).toHaveBeenCalledOnce(); }
+  };
+  const plan = await run([first,second,last]);
+  expect(plan.map(x => x.book)).toEqual([books[1],books[0],books[2]]);
+  expect(plan.map(x => x.role)).toEqual(['Concepts','Practice','Reference']);
+  for (const bad of [first, { ...second, next: 'D' }, { ...second, next: 1 }, { ...second, stage: 'Commit' },
+    { ...second, url: 'https://other.test' }, { ...second, command: 'save' }, {}, [second], null, 'not a choice']) {
+    await expect(run([first,bad,last])).rejects.toThrow();
   }
-  expect(() => validateOrder('not json', books)).toThrow();
-  expect(() => validateOrder(JSON.stringify({ items: [a,b,c], command: 'save' }), books)).toThrow();
+  await expect(run([first,second,first])).rejects.toThrow();
+  await expect(run([first,second])).rejects.toThrow();
+  expect(await db.shelves.count()).toBe(0);
 });
 
 it('does not initiate a model download during availability checks', async () => {

@@ -59,11 +59,11 @@ export default function ReadingList({ books, topic, revision, close, review }: P
     tell('Starting Gemini Nano…');
     let deadline = setTimeout(() => task.abort(), support === 'available' ? 120000 : 2400000);
     try {
-      const next = await nanoOrder(items.map(item => item.book), goal, task.signal, value => {
+      const next = await nanoOrder(items.map(item => item.book), goal, task.signal, (value, step) => {
         // Only time out a stalled download. Chrome may need many minutes on a slow connection.
         clearTimeout(deadline);
         deadline = setTimeout(() => task.abort(), value == null ? 120000 : 2400000);
-        tell(value == null ? 'Organizing with Gemini Nano…' : value >= 1 ? 'Download complete. Preparing the model…' : 'Preparing Gemini Nano · ' + Math.round(value * 100) + '%');
+        tell(value == null ? 'Organizing with Gemini Nano · ' + step + ' of ' + items.length : value >= 1 ? 'Download complete. Preparing the model…' : 'Preparing Gemini Nano · ' + Math.round(value * 100) + '%');
       });
       task.signal.throwIfAborted();
       set(next);
