@@ -1,0 +1,70 @@
+/* Local reading planner and reviewed order */
+.planner > label { margin-block:10px 16px }
+.planner .refine { align-items:end }
+.planner .refineAction { color:var(--link); background:var(--tint); min-height:40px }
+.planner .reading .stage { max-width:100% }
+dialog.planHost .planner footer { box-shadow:0 28px 0 white }
+dialog:has(.review) footer, .peer dialog footer { box-shadow:0 5px 0 white }
+.planner .planSettings { color:var(--link); padding-inline:0; text-decoration:underline; text-underline-offset:3px }
+.planner .nano { margin-bottom:6px }
+.planner .reading li { gap:7px; min-width:0 }
+.planner .reading .grow, .review .grow { overflow-wrap:anywhere }
+.reading .stage { margin-top:4px }
+.reading .group, .review .group.orderButtons { gap:3px; flex-wrap:nowrap; flex-shrink:0 }
+.reading .orderButtons button, .review .orderButtons button { width:34px; min-height:34px; padding:5px }
+.reading .orderButtons button:not(:last-child) { border-color:var(--border) }
+.reading li[draggable=true], .review li[draggable=true] { cursor:grab }
+.reading li[draggable=true]:active, .review li[draggable=true]:active { cursor:grabbing }
+dialog.reviewPage { width:min(710px,95vw); min-height:0; padding-bottom:0 }
+dialog.reviewPage[open] { display:block }
+dialog.reviewPage:not([open]) { display:none }
+dialog.reviewPage h1 { font-size:1.43rem }
+dialog.reviewPage .reviewFields { display:block }
+dialog:has(.review) fieldset p { margin-bottom:12px }
+dialog .orderSummary { font-size:.91rem; margin-bottom:8px }
+dialog:has(.review) { scroll-padding-block:84px 152px }
+dialog:has(.review) .review li { scroll-margin-block:6px }
+@media (max-width:650px), (pointer:coarse) {
+  .reading .group.orderButtons button, .review .group.orderButtons button { width:44px; min-height:44px }
+  .planner .reading li { flex-wrap:wrap }
+  .planner .icon, .planner .primary, .planner .outline, .peer dialog button, dialog:has(.review) button { min-height:44px }
+  .planner .icon { width:44px }
+  .peer .listing input { margin:0 }
+  .peer .listing label { display:grid; place-items:center; min-width:44px; min-height:44px }
+  .planner .reading .grow { flex-basis:75% }
+  .reading .orderButtons { margin-left:auto }
+}
+@media (max-width:650px) {
+  dialog:has(.review) { width:100%; max-width:100%; height:100dvh; max-height:100dvh; border-radius:0; border:0; scroll-padding-bottom:205px }
+  dialog:has(.review) footer { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+}
+@media (max-height:530px) {
+  dialog:has(.review) footer, dialog:has(.review) > header { position:static }
+}
+
+/* The active lookup remains behind an inert approval surface. */
+section.peer { grid-template-columns:minmax(0,1fr); max-width:1000px; margin-inline:auto }
+.peer .listing .grow { overflow-wrap:anywhere }
+.peer .listing.selected { background:var(--tint) }
+.peer .listing + button { margin-top:18px }
+.peer dialog { width:min(490px,95vw); overflow-wrap:anywhere }
+.peer dialog .lookupDetails p { margin:8px 0 }
+.lookupDetails dl { display:grid; grid-template-columns:max-content minmax(0,1fr); margin-block:14px }
+.lookupDetails dl > * { margin:0; padding:10px 0; border-bottom:1px solid var(--line) }
+.lookupDetails dt { padding-right:16px; font-weight:640 }
+.lookupDetails pre { padding:0; background:none; border:none }
+@media (min-width:1050px) {
+  .peer:has(dialog[open]) { grid-template-columns:minmax(0,1fr) 490px; max-width:none }
+  .peer dialog { margin-right:var(--pad) }
+}
+@media (max-width:520px) {
+  .peer dialog { width:100%; max-width:100%; max-height:100dvh; border-radius:0; border:0 }
+  .peer dialog header { margin-bottom:8px }
+  .lookupDetails dl { grid-template-columns:minmax(0,1fr) }
+  .lookupDetails dt { padding-block:6px 0; border:none }
+  .peer dialog footer { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+}
+
+@media (max-height:700px), (max-width:520px) {
+  .peer dialog footer { position:static }
+}

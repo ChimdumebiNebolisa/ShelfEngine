@@ -17,6 +17,9 @@ const button = (root: Page | Locator, name: string) => root.getByRole('button', 
 const imports = (page: Page) => page.getByRole('region', { name: 'Import & backup' });
 
 async function choose(page: Page, content: string, mode: 'merge' | 'replace' | 'json' = 'merge') {
+  const expand = button(page, 'Expand sidebar');
+  await expect(expand.or(button(page, 'Collapse sidebar'))).toBeVisible();
+  if (await expand.isVisible()) await expand.click();
   await button(page, 'Import & backup').click();
   const dialog = imports(page);
   await dialog.getByLabel('Choose bookmarks file').setInputFiles({
@@ -172,6 +175,9 @@ test('keeps private imports and searches local and exports only the selected she
   await page.getByRole('button', { name: /Sprint review \(2\)/ }).click();
   await expect(page.getByRole('main').getByRole('link')).toHaveText(['Testing checklist', 'Testing guide']);
   await page.getByRole('link', { name: 'Sample library' }).click();
+  await expect(page.getByLabel('Search your library')).toHaveValue('');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   await expect(page.getByRole('textbox', { name: 'Ask the sample agent' })).toBeVisible();
   await expect(page.getByRole('main').getByRole('link').first()).toBeVisible();
   await expect(page.getByText(canary)).toHaveCount(0);
@@ -279,6 +285,9 @@ test('after replacement a restored review flags missing links before allowing ap
   await button(page, 'Review reading list').click();
   await page.getByLabel('Shelf name').fill('Recovery');
   await page.getByLabel('Purpose').fill('Keep these notes');
+  await page.waitForFunction(() => localStorage.getItem('shelfengine:tabs:v1:private')?.includes('Keep these notes'));
+  await page.goto('/import?library=private');
+  await expect(imports(page)).toBeVisible();
   const panel = await choose(page, file('<dt><a href="' + second + '">Testing checklist</a>'), 'replace');
   await download(page, 'Back up bookmarks');
   await panel.getByRole('checkbox').check();

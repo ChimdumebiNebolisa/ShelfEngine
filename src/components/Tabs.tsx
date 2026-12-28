@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Bookmark, Box, ChevronDown, Globe, Layers, Menu, Plus, RotateCcw, Search, Upload, X } from 'lucide-react';
-import { inExtension, isSample, type Shelf } from '../db';
+import { PanelLeftOpen, PanelLeftClose, Settings, Sparkles, Bookmark, Box, ChevronDown, Globe, Layers, Menu, Plus, RotateCcw, Search, Upload, X } from 'lucide-react';
+import { type Shelf } from '../db';
 import { title, type Navigation, type Tab } from '../desk';
 import { Brand } from './Brand';
 import Dialog from './Dialog';
 
-export function Tabs({ nav, shelves, menu, index, progress }: {
-  nav: Navigation; shelves: Shelf[]; menu: () => void; index: () => void; progress: string;
+export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
+  nav: Navigation; shelves: Shelf[]; menu: () => void; settings: () => void; expanded: boolean; toggle: (reset?: boolean) => void;
 }) {
   const { active, desk: { tabs }, focus, open } = nav;
   const label = (t:Tab) => {
@@ -23,7 +23,14 @@ export function Tabs({ nav, shelves, menu, index, progress }: {
   const close = (t: Tab) => {
     set(undefined);
     if (t.draft || (t.plan && t.planning)) ask(t);
-    else nav.close(t);
+    else {
+      nav.close(t);
+      requestAnimationFrame(() => {
+        const current = scroller.current?.querySelector<HTMLButtonElement>('[aria-selected=true]');
+        if (current?.offsetWidth) current.focus();
+        else document.querySelector<HTMLButtonElement>('.tabPicker')?.focus();
+      });
+    }
   };
   useLayoutEffect(() => {
     const strip = scroller.current!;
@@ -45,16 +52,17 @@ export function Tabs({ nav, shelves, menu, index, progress }: {
   return <header className="mast">
     <div className="identity">
       <button className="mobile icon" aria-label="Open navigation" onClick={menu}><Menu /></button>
+      <button className="railToggle icon" aria-expanded={expanded} aria-controls="libraryRail"
+        aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'} title={expanded ? 'Collapse sidebar' : 'Expand sidebar'}
+        onClick={() => toggle()}>{expanded ? <PanelLeftClose /> : <PanelLeftOpen />}</button>
       <Brand />
-      {inExtension && <span className="origin">Extension workspace</span>}
-      {!inExtension && <button className="mobile origin" onClick={menu}>{isSample ? 'Sample library' : 'My library'}<ChevronDown /></button>}
-      <button className="mobile state" onClick={index}>{progress}</button>
+      <button className="mobile icon state" aria-label="Settings" onClick={settings}><Settings /></button>
     </div>
     <div className="tabArea">
       <div ref={scroller} className="tabs" role="tablist" aria-label="Workspaces">
         {tabs.map((t, i) => {
           const here = t.id === active.id;
-          const Icon = ({ library: Layers, import: Upload, shelf: Box, review: Bookmark, peer: Globe, search: Search })[t.kind];
+          const Icon = t.agent ? Sparkles : ({ settings: Settings, library: Layers, import: Upload, shelf: Box, review: Bookmark, peer: Globe, search: Search })[t.kind];
           return <div className={'tab' + (here ? ' current' : '')} role="presentation" key={t.id}>
             <button role="tab" aria-keyshortcuts="Delete" id={'tab-' + t.id} title={title(t,shelves)} aria-selected={here} tabIndex={here ? 0 : -1}
               onClick={() => focus(t.id)} onKeyDown={e => key(e,t,i)}>
@@ -91,7 +99,7 @@ export function Tabs({ nav, shelves, menu, index, progress }: {
     {discard && <Dialog title={discard === 'all' ? 'Reset tab session?' : 'Discard this draft?'} close={() => ask(undefined)}>
       <p>{discard === 'all' ? 'Close these tabs and clear remembered searches and drafts in this library.' : 'Close this tab and discard its unsaved work.'} Saved shelves and bookmarks stay in place.</p>
       <footer><button onClick={() => ask(undefined)}>Cancel</button><button className="primary" onClick={() => {
-        if (discard === 'all') nav.reset(); else nav.close(discard, true);
+        if (discard === 'all') { nav.reset(); toggle(true); } else nav.close(discard, true);
         ask(undefined);
       }}>{discard === 'all' ? 'Reset tabs' : 'Discard draft'}</button></footer>
     </Dialog>}

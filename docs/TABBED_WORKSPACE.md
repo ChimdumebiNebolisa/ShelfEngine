@@ -1,4 +1,4 @@
-# ShelfEngine 3.2 · Tabbed workspace
+# ShelfEngine 3.3 · Tabbed workspace
 
 A student preparing a workshop can recover saved documentation, add a current directory reference, put the links in teaching order, and give the resulting shelf to another person. The sample works from the public URL. The private library and extension each have their own search and planning workspace.
 
@@ -18,26 +18,25 @@ The private stores never use the public router or peer integration. A public tas
 
 ## Work with tabs
 
-- Start at **All bookmarks**. Choose **Local search** to use metadata only. **Ask agent** in the public sample handles requests and short refinements. **New tab** lets you open a shelf or keep another search side by side. Use Left/Right, Home/End and Delete on the tab strip. The narrow layout uses the tab picker and navigation drawer.
+- Start at **All bookmarks**. Search uses local metadata by default. Expand the sidebar to open shelves, import, or choose a library. The rail remembers its width in this library. **Ask sample agent** in the public sample handles requests and short refinements. **New tab** lets you open a shelf or keep another search side by side. Use Left/Right, Home/End and Delete on the tab strip. The narrow layout uses the tab picker and navigation drawer.
 - Each library has a separate origin or namespace. Switching to My library performs a full navigation, dropping the sample agent context. IDs only resolve against the active database. Private search terms, filters, positions, selection, short match explanations and unapproved drafts can remain on this device. The tab session is bounded at 12 tabs per library and expires on reopening after seven days of inactivity. Use **New tab → Reset tab session** in each library before relinquishing the device. This does not delete bookmarks. Unsaved public conversation text stays in memory. A fresh task can be necessary after reload.
 - Switching tabs cancels pane-local operations. Returning to a peer tab always requires a new grant. Ongoing model setup belongs to Chrome. Ending a request cannot promise removal of a Chrome component. Closing an edited draft asks for confirmation. The reopening command restores the last eligible closed tab in the same window. Neither a signed approval nor a running task is reconstructed from storage.
-- After a library change the app validates affected references again. Saved shelf names and memberships are read from IndexedDB. Stale reviews cannot write. A second window that notices another persisted session keeps its own subsequent tab edits in memory. Close old V2 or V3 pages before importing. Previous releases can still be operating against the same library.
-- Pick links or use the first twelve current results. An unindexed library is searchable immediately. The planner uses title rules initially. Supported Chrome versions can suggest a different order from saved metadata. Inspect sources, refine, reorder or remove, and review the exact name, purpose and links. **Create shelf** or **Save changes** commits the reviewed version once. Undo covers the latest shelf write only.
+- After a library change the app validates affected references again. Saved shelf names and memberships are read from IndexedDB. Stale reviews cannot write. A window that notices a competing session keeps a separate copy in session storage until that window closes. The copy contains the same bounded draft fields and expires after seven days. Close old V2 or V3 pages before importing. Previous releases can still be operating against the same library.
+- Select links, then choose Plan selected links. Above twelve, explicitly accept the listed subset or return and select fewer. Changes to checkboxes leave an open plan intact. An unindexed library is searchable immediately. The planner uses title rules initially. Supported Chrome versions can suggest a different order from saved metadata. Inspect sources, refine, reorder or remove, and review the exact name, purpose and links. **Create shelf** or **Save changes** commits the reviewed version once. Undo covers the latest shelf write only.
 
-## Reference coverage
+## Release 3.3 interaction checks
 
-| Design reference | Implementation and check |
+| Selected references | Actions and expected outcome |
 | --- | --- |
-| 01. Search and capture | Search toolbar, selected source rows, reading inspector, capture popup. Check source reasons and activeTab. |
-| 02. Library and save | Browse without a panel, open the new-tab menu, check the saved link and tags. |
-| 03. Saved shelf and lookup | Order, cited shared terms, edit, undo and export. Check the extension Find tab by tag. |
-| 04. Reading review and Chrome import | Editable review tab with stage labels, one-shot permission and preview. |
-| 05. Public agents | Check the actual endpoint and argument, allow one read, review a listing and decide separately whether to save. |
-| 06. Extension workspace | Same shell on the extension origin. No sample route or external agent action. |
-| 07. First import | Preview a synthetic HTML file with repeated addresses. Compare existing, in-file and invalid rows. JSON adds a portable shelf. |
-| 08. Narrow screens | Drawer, scrollable tabs or compact picker, sticky action bar, full planner dialog and focus return. |
+| 01–02, 15–16 | Expand or collapse the same sidebar. Compare active tab, scroll, sort, goal, order and selection. On a phone, open the drawer, press Escape and return to the task. |
+| 03–04 | Open the mode picker. Ask opens an independent sample task with a blank first prompt. No question is sent until submission. Return to Local search for the original results. |
+| 05–07, 17 | Select links across filters. Inspect out-of-view links by pressing the count. Open the planner deliberately, edit order by pointer or keyboard, review, return to draft and approve. |
+| 08 | Check the saved scope, order, manual edits and Undo. Undoing creation removes its tab. Editing an imported shelf preserves the original portable source. |
+| 09–10 | Review one destination, tool and topic. Deny or allow one read, select a result, then review saving the link. Cancel the separate shelf review and verify only the link persists. |
+| 11 | Settings groups local search, explicit Chrome setup, file operations and privacy. Private web and extension libraries have no public agent controls. |
+| 12–14 | Capture a permitted test page in the installed extension. Check the URL again when saving, search by tag, open the native workspace, export a reviewed shelf and preview the JSON in My library. |
 
-The icons represent categories and are rendered locally. The UI does not contact a favicon service. No count, source stage, model status or live peer result is taken from a reference image.
+A local search longer than 5,000 matches is rerun from the saved query and filters. No remote task runs on restore. The tab descriptor contains the pinned IDs, stage labels, goal, unapproved draft and order source. Public conversation turns, pending grants, permission dialogs and model sessions stay out of persisted tabs. A missing source blocks a stale review. A changed destination requires a new shelf.
 
 ## Verification and recovery
 

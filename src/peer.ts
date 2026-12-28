@@ -1,5 +1,5 @@
 import { loadEngine } from './agent/run';
-import { isSample } from './db';
+import { checkRevision, isSample } from './db';
 
 export const atlas = 'https://agent-atlas-phi.vercel.app';
 const endpoint = atlas + '/api/mcp';
@@ -70,11 +70,33 @@ export function checkPeer(manifest: any, graph: any) {
       tools: [{ url: endpoint, tools: ['search_directory'] }] }], max_steps: 2 };
 }
 
-export async function findAgents(approved: boolean, cancel: AbortSignal, query: Topic = 'conformance'): Promise<Reference[]> {
-  if (!approved || !isSample || !topics.includes(query)) throw new Error('Permission required.');
-  const payload = { query };
+const pending = new WeakSet<Lookup>();
+export type Lookup = Readonly<{
+  endpoint: string; tool: 'search_directory'; args: Readonly<{ query: Topic }>; revision: number; expires: number;
+}>;
+
+export function reviewLookup(query: Topic, revision: number): Lookup {
+  if (!isSample || !topics.includes(query) || !Number.isSafeInteger(revision) || revision < 0) throw new Error('Permission required.');
+  const request = Object.freeze({ endpoint, tool: 'search_directory' as const, args: Object.freeze({ query }),
+    revision, expires: Date.now() + 5 * 60_000 });
+  pending.add(request);
+  return request;
+}
+
+export function declineLookup(request: Lookup) {
+  pending.delete(request);
+}
+
+// Called only by the approval button. Consume before awaiting anything, even on cancellation or failure.
+export async function findAgents(request: Lookup, cancel: AbortSignal): Promise<Reference[]> {
+  if (!isSample || !pending.delete(request) || Date.now() >= request.expires) throw new Error('Permission required.');
+  const payload = request.args;
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(45000)]);
+  signal.throwIfAborted();
+  await checkRevision(request.revision);
   const engine = await loadEngine(signal);
+  await checkRevision(request.revision);
+  if (Date.now() >= request.expires) throw new Error('Permission required.');
   if (!engine.top.manifest.allowed_peers.includes(atlas)) reject();
   const manifest = await read('/agent-manifest.json', signal);
   const graph = checkPeer(manifest, await read('/agent_atlas.network.json', signal));
@@ -120,8 +142,10 @@ export async function findAgents(approved: boolean, cancel: AbortSignal, query: 
         return [tool];
       },
       async callTool(name: string, args: unknown) {
-        if (used || name !== 'search_directory' || JSON.stringify(args) !== JSON.stringify(payload)) reject();
+        if (used || name !== request.tool || JSON.stringify(args) !== JSON.stringify(payload)) reject();
         used = true;
+        await checkRevision(request.revision);
+        signal.throwIfAborted();
         const reply = await rpc('tools/call', { name, arguments: payload });
         if (reply.isError || reply.content?.length !== 1 || reply.content[0].type !== 'text') reject();
         result = parseDirectory(reply.content[0].text);

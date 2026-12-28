@@ -8,9 +8,10 @@ test('without Nano, refine a cited plan, decline it, save it, reopen, and undo',
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Plan a reading list').click();
+  await page.getByRole('button', {name: 'Plan first 12 links'}).click();
   await expect(page.getByLabel('Reading goal')).toHaveValue('Reading list');
   await button('Cancel').click();
-  await button('Local search').click();
+  await expect(button('Local search')).toHaveAttribute('aria-expanded','false');
   await page.getByLabel('Search your library').fill('accessibility');
   await button('Search').click();
   await button('Plan a reading list').click();
@@ -29,6 +30,7 @@ test('without Nano, refine a cited plan, decline it, save it, reopen, and undo',
   await button('Review reading list').click();
   await button('Cancel').click();
   await button('Discard draft').click();
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await expect(page.locator('nav b')).toHaveCount(0);
   await button('Plan a reading list').click();
   await page.getByLabel('Reading goal').fill('Keyboard review');
@@ -52,6 +54,7 @@ test('private duplicate review keeps variants, restricts the list and never call
     if (req.url().includes('/api/') || [req.url(),req.postData(),JSON.stringify(req.headers())].join('').includes('hidden-410')) requests.push(req.url());
   });
   await page.goto('/?library=private');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await page.getByRole('button',{name:'Import & backup'}).click();
   const links = ['?v=1#top','?v=1&utm_campaign=hidden-410#end','?v=2'].map((part,i) =>
     '<dt><a href="https://test.example/watch' + part + '">Tutorial hidden-410 ' + i + '</a></dt>');
@@ -91,6 +94,7 @@ test('explicit setup can be cancelled and a malformed response cannot write a sh
   });
   await page.goto('/');
   await page.getByText('Plan a reading list').click();
+  await page.getByRole('button', {name: 'Plan first 12 links'}).click();
   const run = page.getByRole('button', {name:'Set up and run Gemini Nano'});
   await run.click();
   await expect(page.locator('.planner [role=status]')).toContainText('Download complete');
@@ -106,6 +110,7 @@ test('changing the reviewed list removes outdated summaries and leaves hand-writ
   const button = (name:string) => page.getByRole('button',{ name, exact:true });
   await page.goto('/');
   await button('Plan a reading list').click();
+  await page.getByRole('button', {name: 'Plan first 12 links'}).click();
   await button('Review reading list').click();
   await expect(page.getByLabel('Purpose')).toHaveValue(/Reading order/);
   await page.getByRole('button',{name:/Remove /}).first().click();
@@ -117,6 +122,7 @@ test('changing the reviewed list removes outdated summaries and leaves hand-writ
 
 test('selection crossing searches uses the selected folder with a valid length', async ({ page }) => {
   await page.goto('/?library=private');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await page.getByRole('button',{name:'Import & backup'}).click();
   const file='<dl><dt><h3>' + 'Climate'.repeat(19) + '</h3><dl><dt><a href="https://a.example/">Weather topics</a></dl></dt><dt><a href="https://b.example/">Physics</a></dl>';
   await page.getByLabel('Choose bookmarks file').setInputFiles({name:'source.html',mimeType:'text/html',buffer:Buffer.from(file)});

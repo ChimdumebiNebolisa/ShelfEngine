@@ -16,6 +16,8 @@ test('agent retrieves, refines and drafts without saving until reviewed, then re
     }
   });
   await page.goto('/');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const ask = page.getByRole('textbox', { name: 'Ask the sample agent' });
   await expect(page.locator('.bookmarks li')).toHaveCount(30);
   await capture(page, '01-workspace');
@@ -56,14 +58,19 @@ test('scoped peer call denied first, then real public directory discovery and us
     if (request.url().includes('agent-atlas-phi.vercel.app')) calls.push(request.url() + ' ' + (request.postData() || ''));
   });
   await page.goto('/');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await page.getByText('Find public agents').click();
+  await page.getByRole('button', {name: 'Review lookup'}).click();
   await capture(page, '05-consent');
   await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   expect(calls).toHaveLength(0);
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const input = page.getByLabel('Ask the sample agent');
   await input.fill('Make a shelf for building agentic websites in the browser');
   await input.press('Enter');
   await page.getByText('Add a public agent').click({ timeout: 65000 });
+  await page.getByRole('button', {name: 'Review lookup'}).click();
   await page.getByText('Allow once').click();
   await expect(page.locator('.peer [role=status]')).toHaveText(/Reported by|unavailable/, { timeout: 55000 });
   console.log(calls);
@@ -72,6 +79,8 @@ test('scoped peer call denied first, then real public directory discovery and us
   expect(searches).toHaveLength(1);
   expect(searches[0]).toContain('"arguments":{"query":"conformance"}');
   await capture(page, '06-directory');
+  await page.locator('.listing input').first().check();
+  await page.getByText('Review selected public link').click();
   await page.getByRole('button', { name: 'Save link & review shelf' }).first().click();
   await expect(page.getByRole('dialog')).toContainText('Agent Atlas');
   await expect(page.getByRole('dialog')).toContainText('Agentic web');
@@ -88,14 +97,17 @@ test('model outage and cancelled peer do not stop local search', async ({ page }
   await page.route('https://agent-atlas-phi.vercel.app/**', route => route.abort());
   await page.goto('/');
   await page.getByText('Find public agents').click();
+  await page.getByRole('button', {name: 'Review lookup'}).click();
   await page.getByText('Allow once').click();
   await expect(page.locator('.peer [role=status]')).toContainText('unavailable');
   await page.keyboard.press('Escape');
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const ask = page.getByLabel('Ask the sample agent');
   await ask.fill('accessibility');
   await ask.press('Enter');
   await expect(page.getByText(/Sample agent unavailable/)).toBeVisible();
   await expect(page.locator('.bookmarks')).toContainText('Accessibility');
+  await page.locator('.mode>button').click();
   await page.getByRole('button', { name: 'Local search', exact: true }).last().click();
   await page.getByLabel('Search your library').fill('testing');
   await page.getByText('Filters', { exact: true }).click();
@@ -124,6 +136,8 @@ test('responsive, keyboard and automatic accessibility checks', async ({ page })
 
 test('runtime approval binds the visible sample draft and declining writes nothing', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const ask = page.getByLabel('Ask the sample agent');
   await expect(page.locator('.bookmarks li').first()).toBeVisible();
   for (const permission of ['Cancel', 'Create shelf']) {
@@ -157,6 +171,7 @@ test('live Atlas provides references for two more public scopes, each with separ
   for (const topic of ['research', 'travel']) {
     await page.getByText('Find public agents').click();
     await page.getByLabel('Public topic').selectOption(topic);
+    await page.getByRole('button', {name: 'Review lookup'}).click();
     await expect(page.locator('.peer pre')).toContainText(JSON.stringify({query:topic}));
     expect(calls).not.toContain(topic);
     await page.getByText('Allow once').click();

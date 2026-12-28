@@ -28,8 +28,10 @@ export function environment() {
 }
 
 export async function connect(surface, arg) {
+  if (surface !== 'extension' && arg && !/^http:\/\/(?:localhost|127\.0\.0\.1):\d{4,5}$/.test(arg)) {
+    throw Error('Only a loopback preview can override the production origin.');
+  }
   if (surface === 'control') {
-    if (arg && !/^http:\/\/(?:localhost|127\.0\.0\.1):\d{4,5}$/.test(arg)) throw Error('Control supports a loopback preview only.');
     const browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 1024 } });
     return { browser, page, url: (arg || production) + '/?library=private' };
@@ -38,7 +40,7 @@ export async function connect(surface, arg) {
   const browser = await chromium.connectOverCDP('http://127.0.0.1:9336');
   try {
     const context = browser.contexts()[0];
-    if (surface === 'web') return { browser, page: await context.newPage(), url: production + '/?library=private' };
+    if (surface === 'web') return { browser, page: await context.newPage(), url: (arg || production) + '/?library=private' };
     const pages = context.pages().filter(p => /^chrome-extension:\/\/[a-p]{32}\/workspace\.html$/.test(p.url()));
     if (pages.length !== 1 || !arg) throw Error('Open only the installed ShelfEngine workspace and supply its extension ZIP.');
     const page = pages[0];

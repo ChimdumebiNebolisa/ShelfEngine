@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowUpRight, Check, ChevronDown, Globe, Info, Plus, Search, X } from 'lucide-react';
+import { ArrowUpRight, Check, Globe, Info, Plus, Search, X } from 'lucide-react';
 import { Brand } from '../src/components/Brand';
-import { db, libraryRevision } from '../src/db';
+import { db } from '../src/db';
 import { isSafeUrl, getDomain } from '../src/import/normalizeUrl';
 import { captureLink, suggestedTags, tagsFrom } from '../src/import/capture';
 import { search, type SearchResult } from '../src/search/searchService';
 import './popup.css';
 
 function Address({ url }: { url: string }) {
-  return <details>
-    <summary title="Show full address"><Globe />{getDomain(url)}<ChevronDown /></summary>
-    <div dir="ltr">{url}</div>
-  </details>;
+  return <div className="address" dir="ltr">
+    <Globe /><span>{getDomain(url)}</span>
+    <div tabIndex={0} aria-label="Captured address" role="group">{url}</div>
+  </div>;
 }
 
 function Find() {
@@ -73,7 +73,7 @@ function Find() {
         </span><ArrowUpRight />
       </a>
     </li>)}</ul>
-    {query.trim() ? <p className="scope"><Info />Searching your local extension library.</p> :
+    {query.trim() ? <p className="scope"><Info />Searching your extension library on this device.</p> :
       <p>Save a page from the toolbar or open the workspace to import bookmarks.</p>}
   </section>;
 }
@@ -86,6 +86,9 @@ function Popup() {
   const [message, tell] = useState('');
   const [revision, version] = useState(-1);
   const [existing, setExisting] = useState<number>();
+  const [hasUndo, setHasUndo] = useState(false);
+  const captured = useRef<{ id: number; title?: string; tags?: string }>();
+  const saving = useRef(false);
   const [saved, setSaved] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [find, mode] = useState(false);
@@ -95,15 +98,17 @@ function Popup() {
   useEffect(() => {
     async function init() {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.url || !isSafeUrl(tab.url)) {
+      if (tab?.id === undefined || !tab.url || !isSafeUrl(tab.url) || tab.pendingUrl) {
         tell('Only regular HTTP or HTTPS pages can be saved. You can still find links here.');
         mode(true);
         return;
       }
       const address = tab.url;
-      const [rev, old] = await db.transaction('r', db.bookmarks, db.state, async () =>
-        Promise.all([libraryRevision(), db.bookmarks.where('url').equals(address).first()]));
-      version(rev);
+      const [library, old] = await db.transaction('r', db.bookmarks, db.state, async () =>
+        Promise.all([db.state.get('library'), db.bookmarks.where('url').equals(address).first()]));
+      captured.current = { id:tab.id, title:old?.title, tags:old?.tags };
+      setHasUndo(!!library?.undo);
+      version(library?.revision ?? 0);
       setExisting(old?.id);
       setUrl(address);
       setTitle(old?.title || tab.title || getDomain(address));
@@ -124,17 +129,23 @@ function Popup() {
     editor.current?.focus();
   }
   async function save() {
-    if (busy || revision < 0) return;
+    if (saving.current || revision < 0 || !captured.current) return;
+    saving.current = true;
     setBusy(true);
+    tell('');
     try {
       const text = tagsFrom([...tags, input].join(','));
+      const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (current?.id !== captured.current.id || current.url !== url || current.pendingUrl) {
+        throw new Error('The page changed. Reopen ShelfEngine to review the current address.');
+      }
       const key = await captureLink(url, title, text, revision, existing);
       setTags(text ? text.split(', ') : []);
       setTitle(title.trim());
       setSaved(key);
       tell('');
     } catch (e) { tell((e as Error).message); }
-    finally { setBusy(false); }
+    finally { saving.current = false; setBusy(false); }
   }
   async function open(organize = false) {
     const path = 'workspace.html' + (organize && saved ? '#capture=' + saved : '');
@@ -143,6 +154,12 @@ function Popup() {
   }
   const entered = [...tags, ...input.split(',')].map(v => v.trim().toLowerCase());
   const picks = suggestedTags(title, url).filter(t => !entered.includes(t) && t.length <= 32).slice(0, 3);
+  let clearsUndo = hasUndo;
+  if (hasUndo && existing) {
+    try {
+      clearsUndo = title.trim() !== captured.current?.title || tagsFrom([...tags, input].join(',')) !== captured.current?.tags;
+    } catch { clearsUndo = false; }
+  }
   return <main className="popup">
     <header><Brand /></header>
     <div className="modes">
@@ -169,7 +186,7 @@ function Popup() {
         <label htmlFor="title">Title</label>
         <input id="title" dir="auto" required maxLength={500} value={title} onChange={e => setTitle(e.target.value)} />
         <Address url={url} />
-        <label htmlFor="tags">Tags</label>
+        <div className="tagLabel"><label htmlFor="tags">Tags</label> (optional)</div>
         <div className="field tags" onClick={e => { if (e.target === e.currentTarget) editor.current?.focus(); }}>
           {tags.map((t, i) => <button key={i} type="button" aria-label={'Remove ' + t}
             onClick={() => { setTags(tags.filter((_, n) => n !== i)); tell(''); editor.current?.focus(); }}>{t}<X /></button>)}
@@ -185,7 +202,8 @@ function Popup() {
           {picks.map(t => <button key={t} type="button" onClick={() => addTag(t)}><Plus />{t}</button>)}
         </div>}
       </fieldset>
-      <p>{existing ? 'Already saved in your extension library.' : 'Saves to your extension library.'}<br />Changes clear shelf undo.</p>
+      <p>{existing ? 'Already saved in your extension library.' : 'Save to your extension library on this device.'}</p>
+      {clearsUndo && <p className="warning"><Info />Saving clears the last shelf undo.</p>}
       <button type="submit" className="primary" disabled={busy || !title.trim()}>{busy ? 'Saving…' : existing ? 'Update link' : 'Save link'}</button>
     </form> : <p role="status">Opening your extension library…</p>}
     <footer><button disabled={busy} onClick={() => open()}>Open workspace<ArrowUpRight /></button></footer>

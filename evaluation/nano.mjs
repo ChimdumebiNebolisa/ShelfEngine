@@ -58,6 +58,7 @@ async function prepare() {
   page.setDefaultTimeout(20000);
   await page.setViewportSize({ width:1440, height:1024 });
   report.browser = browser.version();
+  report.origin = url.split('/').slice(0,3).join('/');
   if (!control) expect(report.browser).toEqual(report.environment.stable);
   report.extension = extension;
   traffic = await observe(page, url);
@@ -77,6 +78,7 @@ async function prepare() {
   report.availableBefore = await availability();
   await reset();
   if (report.initial.books.length < records.length) {
+    await button('Expand sidebar').click();
     await button('Import & backup').click();
     await page.getByLabel('Choose bookmarks file').setInputFiles({
       name:'reading-controls.html', mimeType:'text/html', buffer:Buffer.from(input),
@@ -90,7 +92,10 @@ async function prepare() {
   expect(report.imported.books.slice().sort()).toEqual(records.map(r=>r.id).sort());
   if (control) expect(report.imported.vectors).toBe(0);
   if (process.platform === 'win32') memory = await monitor(browser,page);
-  const index = page.getByTitle('Semantic index',{exact:true});
+  await page.locator('nav.rail').getByRole('link',{name:'Settings',exact:true}).click();
+  await button('Search & indexing').click();
+  const index = page.getByRole('button',{name:/Text search ready|indexed/i}).first();
+  await expect(index).toBeVisible();
   if (!control && !((await index.innerText()).includes(records.length + ' of ' + records.length + ' indexed'))) {
     await index.click();
     const start = Date.now();
@@ -139,11 +144,13 @@ async function approve(item) {
   const exact = item.nano || item.rules;
   await stored([],item.revision);
   await button('Review reading list').click();
+  await expect(page.getByRole('dialog', {name:'Review reading list'})).toBeVisible();
   await expect(page.locator('.review a')).toHaveCount(exact.ids.length);
   expect(await ids('.review a')).toEqual(exact.ids);
   expect(await page.locator('.review .stage').allTextContents()).toEqual(exact.labels);
   await stored([],item.revision);
   item.noPreapprovalWrite = true;
+  if (item.folder === 'Garden') await screenshot('garden-review');
   await button('Create shelf').click();
   await expect(page.locator('.bookmarks a')).toHaveCount(exact.ids.length);
   await stored([exact.ids],item.revision + 1);
@@ -153,6 +160,7 @@ async function approve(item) {
   expect(await ids('.bookmarks a')).toEqual(exact.ids);
   await stored([exact.ids],item.revision + 1);
   item.approvedReload = true;
+  if (item.folder === 'Garden') await screenshot('garden-reloaded');
   await button('Undo last change').click();
   await button('Undo change').click();
   await expect.poll(async () => (await state()).revision).toBe(item.revision+2);

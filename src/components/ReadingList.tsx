@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { BookOpen, ListOrdered, Monitor, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
+import { ArrowDown, ArrowUp, ListOrdered, X } from 'lucide-react';
 import { availability, nanoOrder, type Availability } from '../nano';
 import { connections, purposeFor, readingOrder, refine, type Link } from '../research';
 import type { ShelfDraft } from '../shelves';
 import type { Plan } from '../desk';
+import { inExtension, isSample, libraryRevision } from '../db';
+import './planning.css';
+
+export const libraryLabel = inExtension ? 'Extension library' : isSample ? 'Sample library' : 'My library';
 
 interface Props {
+  settings?: () => void;
   books: Link[];
   topic: string;
   revision: number;
@@ -15,9 +20,9 @@ interface Props {
   review: (draft: ShelfDraft, plan: Plan, steps: string[]) => void;
 }
 
-export default function ReadingList({ books, topic, revision, close, review, plan, remember }: Props) {
+export default function ReadingList({ books, topic, revision, close, review, plan, remember, settings }: Props) {
   const [baseRevision] = useState(revision);
-  const [initial] = useState(() => readingOrder(books.slice(0, 12)));
+  const [initial] = useState(() => readingOrder(books));
   const [items, set] = useState(() => {
     if (!plan) return initial;
     const saved = plan.ids.flatMap((id, i) => {
@@ -38,15 +43,21 @@ export default function ReadingList({ books, topic, revision, close, review, pla
   const [running, wait] = useState(false);
   const [steps, record] = useState<string[]>(plan?.notes ?? []);
   const [used, mark] = useState(plan?.nano ?? false);
+  const [edited, edit] = useState(plan?.edited ?? false);
   const ctrl = useRef<AbortController>();
-  const snapshot = (): Plan => ({ resume: plan?.resume, ids: items.map(t => t.book.id), stages: items.map(t => t.role), goal, nano: used, notes: steps });
-  useEffect(() => {
-    void availability().then(detect);
-    return () => { ctrl.current?.abort(); ctrl.current = undefined; };
-  }, []);
+  const check = useRef(0);
+  function checkSupport() {
+    const id = ++check.current;
+    void availability().then(state => { if (id === check.current) detect(state); });
+  }
+  const snapshot = (): Plan => ({ resume: plan?.resume, ids: items.map(t => t.book.id), stages: items.map(t => t.role), goal, nano: used, edited, notes: steps });
+  useLayoutEffect(() => {
+    checkSupport();
+    return () => { check.current++; ctrl.current?.abort(); ctrl.current = undefined; };
+  }, [revision]);
   useEffect(() => {
     if (steps.length || goal !== initialGoal.current || plan) remember(snapshot());
-  }, [items, goal, steps, used]);
+  }, [items, goal, steps, used, edited]);
   function log(message: string) {
     record(previous => [...previous.slice(-5), message]);
   }
@@ -54,19 +65,33 @@ export default function ReadingList({ books, topic, revision, close, review, pla
     try {
       const next = refine(items, value);
       if (!next.length) { tell('No matches. Your list is unchanged.'); return; }
+      interrupt();
+      if (next.length !== items.length || next.some((row, i) => row !== items[i])) edit(true);
       set(next);
       log(value.trim() + ' · ' + next.length + ' remaining');
       write('');
       tell('');
     } catch (e) { tell((e as Error).message); }
   }
-  function cancel() {
-    ctrl.current?.abort();
+  function interrupt() {
+    if (!ctrl.current) return;
+    ctrl.current.abort();
     ctrl.current = undefined;
     wait(false);
-    tell('Cancelled. Your list is unchanged.');
-    void availability().then(detect);
+    checkSupport();
+    tell('Cancelled. Chrome may keep downloading. No suggestion applied.');
   }
+  function update(from: number, to?: number) {
+    interrupt();
+    const next = items.slice();
+    const [row] = next.splice(from, 1);
+    if (to !== undefined) next.splice(to, 0, row);
+    log(to === undefined ? 'Removed source ' + (from + 1) : 'Moved source ' + (from + 1) + ' to ' + (to + 1));
+    set(next);
+    edit(true);
+    tell(to === undefined ? next.length + ' remaining' : 'Moved to position ' + (to + 1) + ' of ' + items.length);
+  }
+  const drag = useOrderDrag(update);
   async function arrange() {
     if (ctrl.current) return;
     const task = new AbortController();
@@ -79,7 +104,13 @@ export default function ReadingList({ books, topic, revision, close, review, pla
         tell(value == null ? 'Organizing with Gemini Nano · ' + step + ' of ' + items.length : value >= 1 ? 'Download complete. Preparing the model…' : 'Preparing Gemini Nano · ' + Math.round(value * 100) + '%');
       });
       task.signal.throwIfAborted();
+      if (await libraryRevision() !== baseRevision) {
+        if (ctrl.current === task) tell('Your library changed. Reopen the planner to use current links.');
+        return;
+      }
+      task.signal.throwIfAborted();
       set(next);
+      edit(false);
       mark(true);
       log('Gemini Nano · verified all ' + next.length + ' source references');
       tell('Gemini Nano suggested this order. Check the reading stages.');
@@ -98,47 +129,96 @@ export default function ReadingList({ books, topic, revision, close, review, pla
       if (ctrl.current === task) {
         ctrl.current = undefined;
         wait(false);
-        void availability().then(detect);
+        checkSupport();
       }
     }
   }
   const enabled = support && support !== 'unavailable';
-  return <aside className="planner" aria-label="Draft reading list" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); close(); } }}>
-    <header><BookOpen /><h2>Draft reading list</h2><button className="icon" aria-label="Cancel" title="Close plan" onClick={close}><X /></button></header>
-    <fieldset disabled={running}>
-      <label>Reading goal<input value={goal} maxLength={100} onChange={e => rename(e.target.value)} /></label>
-      {books.length > initial.length && <small>Using the first 12 of {books.length} links.</small>}
-      <div className="nano">
-        {!support ? <small>Checking this browser…</small> : enabled ? <>
-          <button className="outline" type="button" onClick={arrange} disabled={!goal.trim()}>
-            <ListOrdered />{support === 'available' ? 'Arrange with Gemini Nano' : 'Set up and run Gemini Nano'}</button>
-          <small><Monitor />{support === 'available' ? 'Available on this device' : support === 'downloading' ? 'Chrome is downloading the model' : 'Optional download'} · Uses saved metadata</small>
-          {support !== 'available' && <small>Setup may take several GB and many minutes. Chrome may continue downloading after you stop.</small>}
-        </> : <small>Gemini Nano is unavailable in this browser. You can still refine and save this list.</small>}
-      </div>
-    </fieldset>
-    {running && <button className="outline" onClick={cancel}>Stop Gemini Nano</button>}
-    <p role="status">{status}</p>
-    <h3>Draft order · {items.length} <small>{used ? 'Gemini Nano' : plan && !steps.length ? 'Current order' : 'Title rules'}</small></h3>
-    <ol className="reading">{items.map(({ book, role }, i) => <li key={book.id}>
+  const overLimit = items.length > 12;
+  return <aside className="planner" aria-label="Draft reading list" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); interrupt(); close(); } }}>
+    <header><h2>Draft reading list</h2><button className="icon" aria-label="Cancel" title="Close plan" onClick={() => { interrupt(); close(); }}><X /></button></header>
+    <small>{libraryLabel} · {items.length} {items.length === 1 ? 'link' : 'links'} · Limit 12</small>
+    <label>Reading goal<input value={goal} maxLength={100} onChange={e => { interrupt(); rename(e.target.value); }} /></label>
+    <h3>Draft order · {items.length} <small>{edited ? 'Edited by you' : used ? steps.length ? 'Gemini Nano' : 'Restored Nano order' : 'Title rules'}</small></h3>
+    {overLimit && <p role="alert">Choose up to 12 links before arranging or reviewing.</p>}
+    <ol className="reading">{items.map(({ book, role }, i) => <li key={book.id} {...drag(i, items.length)}>
       <span className="ordinal">{i + 1}</span><div className="grow">
         <a target="_blank" rel="noreferrer" href={book.url}>{book.title}</a>
-      </div><small className="stage">{role}</small>
+        <small>{book.domain}</small><span className="stage">{role}</span>
+      </div>
+      <OrderButtons index={i} label={book.title} count={items.length} update={update} keepOne />
     </li>)}</ol>
     <form className="refine" onSubmit={e => { e.preventDefault(); narrow(); }}>
-      <input value={value} maxLength={100} aria-label="Refine reading list" disabled={running}
-        placeholder="“only docs” or “first 3”" onChange={e => write(e.target.value)} />
-      <button disabled={!value.trim() || running}>Refine</button>
+      <label className="grow">Refine reading list<input value={value} maxLength={100}
+        placeholder="“only docs” or “first 3”" onChange={e => { interrupt(); write(e.target.value); }} /></label>
+      <button className="refineAction" disabled={!value.trim()}>Refine</button>
     </form>
-    {!!steps.length && <div className="trail">{steps.map((entry, i) => <small key={i}>{entry}</small>)}
-      <button disabled={running} onClick={() => { set(initial); record([]); mark(false); tell(''); write(''); }}>Reset order and filters</button></div>}
+    <div className="nano">
+      {!support ? <small>Checking this browser…</small> : enabled ? <>
+        {running ? <button className="outline" onClick={interrupt}>Stop Gemini Nano</button> :
+          <button className="outline" type="button" onClick={arrange} disabled={!goal.trim() || overLimit}>
+            <ListOrdered />{support === 'available' ? 'Arrange with Gemini Nano' : 'Set up and run Gemini Nano'}</button>}
+        <small>{support === 'available' ? 'Available on this device' : support === 'downloading' ? 'Chrome is downloading the model' : 'Optional download'} · Uses your goal and saved metadata</small>
+        {support !== 'available' && <small>Setup may take several GB and many minutes. Chrome may continue downloading after you stop.</small>}
+      </> : <small>Gemini Nano is unavailable in this browser. You can still arrange links by hand.</small>}
+    </div>
+    <p role="status">{status}</p>
+    {!!steps.length && <div className="trail">
+      <details><summary>Plan activity · {steps.length}</summary>{steps.map((entry, i) => <small key={i}>{entry}</small>)}</details>
+      <button onClick={() => { interrupt(); set(initial); record([]); mark(false); edit(false); tell(''); write(''); }}>Reset order and filters</button>
+    </div>}
     <Evidence books={items.map(r => r.book)} />
+    {settings && <button className="planSettings" onClick={() => { interrupt(); settings(); }}>On-device AI settings</button>}
     <footer>
-      <button className="primary" disabled={running || !goal.trim()} onClick={() => review({
-        name: goal.trim(), purpose: purposeFor(items), source: used ? 'agent' : 'manual',
+      <button className="primary" disabled={running || !goal.trim() || !items.length || overLimit} onClick={() => review({
+        name: goal.trim(), purpose: purposeFor(items), source: used && !edited ? 'agent' : 'manual',
+        orderSource: edited ? 'edited' : used ? 'nano' : 'rules',
         bookmarkIds: items.map(item => item.book.id), baseRevision,
       }, snapshot(), ['Grouped ' + initial.length + ' links using title keywords', ...steps])}>Review reading list</button></footer>
   </aside>;
+}
+
+type Update = (from: number, to?: number) => void;
+
+export function useOrderDrag(update: Update) {
+  const from = useRef<number>();
+  return (index: number, count: number, locked = false) => ({
+    draggable: !locked && count > 1,
+    onDragStart: (e: DragEvent) => {
+      if (e.target !== e.currentTarget) { e.preventDefault(); return; }
+      from.current = index;
+      e.dataTransfer.effectAllowed = 'move';
+    },
+    onDragEnd: () => { from.current = undefined; },
+    onDragOver: (e: DragEvent) => { if (!locked && from.current !== undefined) e.preventDefault(); },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      const source = from.current;
+      from.current = undefined;
+      if (!locked && source !== undefined && source !== index) update(source, index);
+    },
+  });
+}
+
+export function OrderButtons({ index, label, count, update, keepOne, busy }: {
+  index: number; label: string; count: number; update: Update; keepOne?: boolean; busy?: boolean;
+}) {
+  function apply(button: HTMLButtonElement, to?: number) {
+    const list = button.closest('ol');
+    update(index, to);
+    requestAnimationFrame(() => {
+      if (!list?.isConnected || (button.isConnected && !button.disabled)) return;
+      const row = list.children[to ?? Math.min(index, count - 2)];
+      const target = row?.querySelector<HTMLElement>('button:enabled') ?? row?.querySelector('a') ??
+        list.closest('dialog')?.querySelector<HTMLInputElement>('input');
+      target?.focus();
+    });
+  }
+  return <div className="group orderButtons">
+    <button aria-label={'Move up ' + label} disabled={busy || index === 0} onClick={e => apply(e.currentTarget, index - 1)}><ArrowUp /></button>
+    <button aria-label={'Move down ' + label} disabled={busy || index === count - 1} onClick={e => apply(e.currentTarget, index + 1)}><ArrowDown /></button>
+    <button aria-label={'Remove ' + label} disabled={busy || (keepOne && count === 1)} onClick={e => apply(e.currentTarget)}><X /></button>
+  </div>;
 }
 
 // Every comparison and citation is rebuilt from the current order, including after manual edits.

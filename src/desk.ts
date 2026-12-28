@@ -4,10 +4,10 @@ import type { SearchFilters } from './search/searchService';
 import type { ShelfDraft } from './shelves';
 import { roles } from './research';
 
-export type Kind = 'library' | 'shelf' | 'search' | 'review' | 'import' | 'peer';
+export type Kind = 'library' | 'shelf' | 'search' | 'review' | 'import' | 'peer' | 'settings';
 type Stage = typeof roles[number];
 export type Plan = {
-  resume?: ShelfDraft; ids: number[]; stages: Stage[]; goal: string; nano: boolean; notes: string[];
+  edited?: boolean; resume?: ShelfDraft; ids: number[]; stages: Stage[]; goal: string; nano: boolean; notes: string[];
 };
 export type Tab = {
   id: string; kind: Kind; shelfId?: string; parent?: string; agent: boolean;
@@ -15,7 +15,7 @@ export type Tab = {
   restoreSearch?: boolean;
   rows?: { id: number; why: string }[]; selected: number[]; scroll: number; limit: number;
   history: { message: string; reply: string }[]; activity: string[]; proposal?: ShelfDraft;
-  draft?: ShelfDraft; plan?: Plan; planning?: boolean; sheet?: boolean; launch?: string; topic?: string;
+  draft?: ShelfDraft; pinned?: number[]; plan?: Plan; planning?: boolean; sheet?: boolean; launch?: string; topic?: string;
   revision: number;
 };
 export type Desk = { tabs: Tab[]; current: string };
@@ -26,7 +26,7 @@ const savedResultLimit = 5000;
 const ttl = 7 * 86400000;
 
 export function tab(kind: Kind, revision: number, init: Partial<Tab> = {}): Tab {
-  return { kind, id: crypto.randomUUID(), revision, agent: isSample && kind === 'library' && location.pathname !== '/search',
+  return { kind, id: crypto.randomUUID(), revision, agent: false,
     text: '', query: '', filter: {}, selected: [], scroll: 0, limit: 40, history: [], activity: [], ...init };
 }
 export function title(t: Tab, shelves: Shelf[]) {
@@ -35,8 +35,9 @@ export function title(t: Tab, shelves: Shelf[]) {
     case 'library': return 'All bookmarks';
     case 'import': return 'Import & backup';
     case 'review': return 'Reading list';
+    case 'settings': return 'Settings';
     case 'peer': return 'Public agents';
-    case 'search': return t.proposal?.name || t.query || (t.agent ? 'Agent search' : 'New search');
+    case 'search': return t.agent ? t.proposal?.name || t.query || 'Ask sample agent' : t.query || 'New search';
   }
 }
 export function fresh(revision: number) {
@@ -49,11 +50,11 @@ export function encode(desk: Desk, stamp: string) {
     id: t.id, kind: t.kind, shelfId: t.shelfId, revision: t.revision, parent: t.parent,
     scroll: t.scroll, limit: t.limit, selected: t.selected, agent: t.agent, sort: t.sort,
     query: t.agent ? '' : t.query, filter: t.agent ? {} : t.filter,
-    rows: t.rows && t.rows.length <= savedResultLimit ? t.rows.map(r => r.id) : undefined,
+    rows: !t.agent && t.rows && t.rows.length <= savedResultLimit ? t.rows.map(r => r.id) : undefined,
     restoreSearch: !t.agent && (t.restoreSearch || (t.rows?.length ?? 0) > savedResultLimit),
-    evidence: t.rows?.slice(0, 100).map(r => r.why.slice(0, 180)),
+    evidence: t.agent ? undefined : t.rows?.slice(0, 100).map(r => r.why.slice(0, 180)),
     draft: t.kind === 'review' ? t.draft : undefined,
-    plan: t.plan && { ...t.plan, notes: [] }, planning: t.planning, sheet: t.sheet,
+    pinned: t.pinned, plan: t.plan && { ...t.plan, notes: [] }, planning: t.planning, sheet: t.sheet,
   }));
   return JSON.stringify({ v: 1, scope, stamp, at: Date.now(), current: desk.current, tabs });
 }
@@ -71,7 +72,8 @@ function readDraft(d: ShelfDraft | undefined, revision: number, books: Set<numbe
   if (d.baseRevision === revision && (d.bookmarkIds.some(id => !books.has(id)) ||
       (d.shelfId !== undefined && !shelves.some(s => s.id === d.shelfId)))) return;
   const { name, purpose, baseRevision, bookmarkIds, source, shelfId } = d;
-  return { name, purpose, baseRevision, bookmarkIds, source, shelfId };
+  const orderSource = d.orderSource && ['nano','rules','edited'].includes(d.orderSource) ? d.orderSource : undefined;
+  return { name, purpose, baseRevision, bookmarkIds, source, shelfId, orderSource };
 }
 
 export function restore(raw: string | null, revision: number, books: Set<number>, shelves: Shelf[]): Desk {
@@ -83,10 +85,10 @@ export function restore(raw: string | null, revision: number, books: Set<number>
     const tabs: Tab[] = [];
     for (const r of obj.tabs) {
       if (!r || !string(r.id, 40) || !/^[a-f0-9-]{36}$/.test(r.id) || tabs.some(t => t.id === r.id)) continue;
-      if (!['library','search','shelf','review','import','peer'].includes(r.kind) ||
+      if (!['library','search','shelf','review','import','peer','settings'].includes(r.kind) ||
         (r.kind === 'peer' && !isSample) || (r.kind === 'import' && (isSample || r.revision !== revision)) ||
         (r.kind === 'shelf' && !shelves.some(s => s.id === r.shelfId))) continue;
-      const t = tab(r.kind, revision, { id: r.id, agent: isSample && r.agent === true && ['library','search'].includes(r.kind) });
+      const t = tab(r.kind, revision, { id: r.id, agent: isSample && r.agent === true && r.kind === 'search' });
       if (r.kind === 'shelf') t.shelfId = r.shelfId;
       if (string(r.parent, 36)) t.parent = r.parent;
       if (r.kind === 'review') {
@@ -105,7 +107,7 @@ export function restore(raw: string | null, revision: number, books: Set<number>
             (r.restoreSearch === true || (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
           t.restoreSearch = true;
           t.rows = [];
-        } else if (validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({
+        } else if (!t.agent && validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({
           id, why: Array.isArray(r.evidence) && string(r.evidence[i], 180) ? r.evidence[i] : '',
         }));
         if (!t.agent && r.filter) {
@@ -113,14 +115,28 @@ export function restore(raw: string | null, revision: number, books: Set<number>
           if (string(r.filter.domain, 500)) t.filter.domain = r.filter.domain;
           if (['any','7d','30d'].includes(r.filter.dateRange)) t.filter.dateRange = r.filter.dateRange;
         }
+        if (validIds(r.pinned, books, 12) && r.pinned.length) {
+          t.pinned = r.pinned; t.planning = r.planning === true; t.sheet = t.planning;
+        }
         const p = r.plan;
         if (p && validIds(p.ids, books, 12) && p.ids.length && string(p.goal, 100) &&
             Array.isArray(p.stages) && p.stages.length === p.ids.length && p.stages.every((s: Stage) => roles.includes(s))) {
           const resume = readDraft(p.resume, revision, books, shelves);
-          t.plan = { ids: p.ids, goal: p.goal, stages: p.stages, nano: false, notes: [], resume };
-          t.planning = r.planning === true;
-          t.sheet = r.sheet === true;
+          t.plan = { ids: p.ids, goal: p.goal, stages: p.stages, nano: p.nano === true, edited: p.edited === true, notes: [], resume };
+          t.pinned ??= p.ids;
+          t.planning = r.planning === true && r.sheet === true;
+          t.sheet = t.planning;
         }
+      }
+      if (r.revision !== revision && r.planning && r.plan && r.kind !== 'review' &&
+          validIds(r.plan.ids, books, 12) && r.plan.ids.length && string(r.plan.goal, 100) &&
+          Array.isArray(r.plan.stages) && r.plan.stages.length === r.plan.ids.length &&
+          r.plan.stages.every((stage: Stage) => roles.includes(stage))) {
+        t.pinned = r.plan.ids;
+        t.plan = { ids: r.plan.ids, goal: r.plan.goal, stages: r.plan.stages, nano: false, edited: true, notes: [],
+          resume: readDraft(r.plan.resume, revision, books, shelves) };
+        t.planning = t.sheet = true;
+        t.activity.push('Library changed. Recheck the restored draft before saving.');
       }
       tabs.push(t);
     }
@@ -132,28 +148,47 @@ export type TabPatch = Partial<Tab> | ((t: Tab) => Partial<Tab>);
 
 export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
   const previous = useRef<string | null>(null);
+  const localOnly = useRef(false);
   const closed = useRef<Tab>();
   const [notice, say] = useState('');
   const [desk, set] = useState<Desk>(() => {
     try { previous.current = localStorage.getItem(sessionKey); } catch { /* storage unavailable */ }
-    const saved = restore(previous.current, revision, ids, shelves);
+    let isolated: string | null = null;
+    try { isolated = sessionStorage.getItem(sessionKey); } catch { /* no window storage */ }
+    localOnly.current = !!isolated;
+    const saved = restore(isolated ?? previous.current, revision, ids, shelves);
+    const add = (t: Tab) => {
+      if (!saved.tabs.includes(t)) {
+        if (saved.tabs.length >= max) {
+          say('Close a tab before opening another. You can keep up to 12. Your saved links are unchanged.');
+          return;
+        }
+        saved.tabs.push(t);
+      }
+      saved.current = t.id;
+    };
     if (inExtension && location.hash.startsWith('#capture=')) {
       const id = Number(location.hash.slice(9));
       if (ids.has(id)) {
         const t = saved.tabs.find(t => t.kind === 'library') ?? tab('library', revision);
-        t.selected = [id]; t.scroll = 0; t.planning = true; t.plan = undefined;
-        if (!saved.tabs.includes(t)) saved.tabs.push(t);
-        saved.current = t.id;
+        t.selected = [id]; t.scroll = 0;
+        add(t);
       }
     } else if (!isSample && location.pathname === '/import') {
       const t = saved.tabs.find(t => t.kind === 'import') ?? tab('import', revision);
-      if (!saved.tabs.includes(t)) saved.tabs.push(t);
-      saved.current = t.id;
+      add(t);
+    }
+    if (new URLSearchParams(location.search).get('view') === 'settings') {
+      const current = saved.tabs.find(t => t.kind === 'settings');
+      add(current ?? tab('settings', revision));
     }
     return saved;
   });
   const active = desk.tabs.find(t => t.id === desk.current)!;
   useLayoutEffect(() => {
+    if (new URLSearchParams(location.search).get('view') === 'settings') {
+      window.history.replaceState(null, '', location.pathname + (isSample || inExtension ? '' : '?library=private'));
+    }
     if (inExtension && location.hash.startsWith('#capture=')) window.history.replaceState(null, '', location.pathname);
     if (!isSample && location.pathname === '/import') window.history.replaceState(null, '', '/?library=private');
   }, []);
@@ -162,8 +197,13 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     const persist = () => {
       try {
         const current = localStorage.getItem(sessionKey);
-        if (current !== previous.current) { say('Another window is keeping the tab session. Changes here last until you reload.'); return; }
         const next = encode(desk, crypto.randomUUID());
+        if (localOnly.current || current !== previous.current) {
+          sessionStorage.setItem(sessionKey, next);
+          localOnly.current = true;
+          say('Another window is keeping the shared tab session. These tabs last until this window closes.');
+          return;
+        }
         localStorage.setItem(sessionKey, next);
         previous.current = next;
       } catch { say('Tab storage unavailable. Keep this window open to preserve your drafts.'); }
@@ -172,6 +212,14 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     window.addEventListener('pagehide', persist);
     return () => { window.clearTimeout(timer); window.removeEventListener('pagehide', persist); };
   }, [desk]);
+  useLayoutEffect(() => {
+    if (!desk.tabs.some(t => t.kind === 'shelf' && t.revision <= revision && !shelves.some(s => s.id === t.shelfId))) return;
+    set(old => {
+      const tabs = old.tabs.filter(t => t.kind !== 'shelf' || t.revision > revision || shelves.some(s => s.id === t.shelfId));
+      const next = tabs.find(t => t.id === old.current) ?? tabs.find(t => t.id === active.parent) ?? tabs[tabs.length - 1];
+      return next ? { tabs, current: next.id } : fresh(revision);
+    });
+  }, [desk.tabs, shelves, revision]);
   function patch(value: TabPatch, id = active.id) {
     set(old => ({ ...old, tabs: old.tabs.map(t => t.id === id ? { ...t, ...(typeof value === 'function' ? value(t) : value) } : t) }));
   }
@@ -188,7 +236,7 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
     });
   }
   function open(kind: Kind, fields: Partial<Tab> = {}, replace = false) {
-    const exists = desk.tabs.find(t => kind === t.kind && (kind === 'library' || kind === 'import' || (kind === 'shelf' && t.shelfId === fields.shelfId)));
+    const exists = desk.tabs.find(t => kind === t.kind && (kind === 'library' || kind === 'import' || kind === 'settings' || (kind === 'shelf' && t.shelfId === fields.shelfId)));
     if (!exists && !replace && desk.tabs.length >= max) { say('Close a tab before opening another. You can keep up to 12.'); return; }
     const next = exists ? { ...exists, ...fields } : tab(kind, revision, fields);
     set(old => {
@@ -200,12 +248,16 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[]) {
   // A shelf-only write doesn't change search results. Keep drafts bound to their original snapshot.
   function advance(next: number) {
     set(old => ({ ...old, tabs: old.tabs.map(t => t.revision === next - 1 && t.kind !== 'review' && t.kind !== 'peer'
-      ? { ...t, revision: next, proposal: undefined, ...(t.id === active.id || t.id === active.parent ? { selected: [], plan: undefined, planning: false } : {}) }
+      ? { ...t, revision: next, proposal: undefined, ...(t.id === active.id ? { selected: [] } : {}),
+          ...(active.kind === 'review' && t.id === active.parent ? { plan: undefined, planning: false, sheet: false, pinned: undefined } : {}) }
       : t) }));
   }
   function reset() {
     closed.current = undefined;
-    try { localStorage.removeItem(sessionKey); previous.current = null; } catch { /* keep memory usable */ }
+    try {
+      sessionStorage.removeItem(sessionKey);
+      if (!localOnly.current) { localStorage.removeItem(sessionKey); previous.current = null; }
+    } catch { /* keep memory usable */ }
     say(''); set(fresh(revision));
   }
   function reopen() {

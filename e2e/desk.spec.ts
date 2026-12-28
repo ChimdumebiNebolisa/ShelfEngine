@@ -36,11 +36,12 @@ test('two local searches retain separate results, selection, scroll, mode and ev
   await expect(page.getByLabel('Search your library')).toHaveValue('accessibility');
   await tab(page,'All bookmarks').click();
   await expect.poll(()=>page.locator('main').evaluate(el=>el.scrollTop)).toBeGreaterThan(400);
-  await expect(page.getByLabel('Ask the sample agent')).toBeVisible();
+  await expect(page.getByLabel('Search your library')).toBeVisible();
 });
 
 test('review is a persistent draft, discarding requires confirmation and reopening never approves',async({page})=>{
   await page.goto('/');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await search(page,'accessibility');
   await button(page,'Plan a reading list').click();
   await page.getByLabel('Reading goal').fill('Accessibility lab');
@@ -52,8 +53,9 @@ test('review is a persistent draft, discarding requires confirmation and reopeni
   await page.reload();
   await expect(page.locator('.review a')).toHaveText(titles);
   await expect(page.getByLabel('Shelf name')).toHaveValue('Keyboard workshop');
-  await tab(page,'Reading list Unsaved draft').press('Delete');
-  await page.getByRole('dialog').getByRole('button',{name:'Cancel'}).click();
+  await expect(page.getByRole('dialog')).toHaveAccessibleName('Review reading list');
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').getByRole('button',{name:'Keep editing'}).click();
   await expect(page.locator('.review a')).toHaveText(titles);
   await button(page,'Back to plan').click();
   await expect(page.locator('.reading a')).toHaveText(titles);
@@ -75,20 +77,24 @@ test('switching during sample inference and peer discovery never replays a grant
   await page.route('**/api/chat/completions',async route=>{attempts++; await gate; await route.abort();});
   await page.route('https://agent-atlas-phi.vercel.app/**',async route=>{peers++;await gate;await route.abort();});
   await page.goto('/');
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   await button(page,'Browser agents').click();
-  await button(page,'Search').click();
+  await button(page,'Ask agent').click();
   await expect.poll(()=>attempts).toBe(1);
   await tab(page,'All bookmarks').click();
   await button(page,'Find public agents').click();
   expect(peers).toBe(0);
-  await button(page,'Allow once').click();
+  await page.getByRole('button', {name: 'Review lookup'}).click();
+  await button(page,'Allow once & search').click();
   await expect.poll(()=>peers).toBe(1);
   await tab(page,'All bookmarks').click();
   release();
   await expect(page.locator('.bookmarks li')).toHaveCount(30);
   await page.reload();
   await tab(page,'Public agents').click();
-  await expect(button(page,'Allow once')).toBeEnabled();
+  await expect(button(page,'Review lookup')).toBeEnabled();
+  await expect(button(page,'Allow once & search')).toHaveCount(0);
   await expect(page.locator('nav b')).toHaveCount(0);
   expect(peers).toBe(1);
   expect(attempts).toBe(1);
@@ -110,10 +116,14 @@ test('malformed or cross-namespace sessions cannot add public controls to the pr
 
 test('active reading sources match visible sort and follow a phone review back to its sheet',async({page})=>{
   await page.goto('/');
-  await button(page,'Local search').click();
-  await button(page,'Plan a reading list').click();
+  await expect(button(page,'Local search')).toBeVisible();
+
   await page.getByLabel('Sort results').selectOption('title');
+  await button(page,'Plan a reading list').click();
+  await page.getByRole('button', {name: 'Plan first 12 links'}).click();
   const sorted=await page.locator('.bookmarks a').allTextContents();
+  expect((await page.locator('.reading a').allTextContents()).sort()).toEqual(sorted.slice(0,12).sort());
+  await page.getByLabel('Sort results').selectOption('original');
   expect((await page.locator('.reading a').allTextContents()).sort()).toEqual(sorted.slice(0,12).sort());
   const issues=await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   expect(issues.violations.map(v=>v.id)).toEqual([]);
@@ -169,19 +179,28 @@ test('keyboard selection keeps focus and a narrow window never covers the active
 });
 
 test('a competing shelf save leaves the review recoverable and requires a fresh approval', async ({page}) => {
+  const other = await page.context().newPage();
+  await other.goto('/');
+  await other.waitForFunction(() => !!localStorage.getItem('shelfengine:tabs:v1:sample'));
   await page.goto('/');
+  await page.bringToFront();
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
   await button(page, 'Plan a reading list').click();
+  await page.getByRole('button', {name: 'Plan first 12 links'}).click();
   await button(page, 'Review reading list').click();
   await page.getByLabel('Shelf name').fill('Unfinished draft');
   await page.getByLabel('Purpose').fill('Workshop notes');
   const links = await page.locator('.review a').allTextContents();
-  await tab(page, 'All bookmarks').click();
-  await page.getByRole('checkbox').first().check();
-  await button(page, 'Add to shelf').click();
-  await page.getByLabel('Shelf name').fill('Other shelf');
-  await button(page, 'Create shelf').click();
-  await expect(page.locator('h1')).toHaveText('Other shelf');
-  await tab(page, 'Reading list Unsaved draft').click();
+  await page.waitForFunction(() => localStorage.getItem('shelfengine:tabs:v1:sample')?.includes('Workshop notes'));
+
+  await other.getByRole('checkbox').first().check();
+  await button(other, 'Add to shelf').click();
+  await other.getByLabel('Shelf name').fill('Other shelf');
+  await button(other, 'Create shelf').click();
+  await expect(other.locator('h1')).toHaveText('Other shelf');
+  await other.close();
+  await page.bringToFront();
+  await page.reload();
   await expect(page.getByRole('alert')).toBeInViewport();
   await page.reload();
   await expect(page.getByLabel('Shelf name')).toHaveValue('Unfinished draft');

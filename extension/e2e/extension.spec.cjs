@@ -13,6 +13,15 @@ const tag = 'bookmarkcanary';
 const button = (root, name) => root.getByRole('button', { name });
 const searchInput = page => page.getByLabel('Search your library', {exact: true});
 const indexButton = page => button(page, /Text search ready|indexed/i).first();
+async function expand(page) {
+  const toggle = button(page, /^Expand sidebar$/);
+  if (await toggle.isVisible()) await toggle.click();
+}
+async function settings(page) {
+  await page.locator('nav.rail').getByRole('link',{name:'Settings',exact:true}).click();
+  await button(page, /^Search & indexing$/).click();
+  await expect(indexButton(page)).toBeVisible();
+}
 const capture = (element, name) => element.screenshot({
   path: path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', name + '.png'),
 });
@@ -118,12 +127,16 @@ test('installed declaration has no automatic access to bookmarks or hosts', asyn
   const run = await launch();
   try {
     const { workspace } = run;
-    await expect(indexButton(workspace)).toBeVisible();
+    await expect(button(workspace, /^Expand sidebar$/)).toBeVisible();
+    await expect(workspace.getByText(/Extension library/).first()).toBeVisible();
+    await expect(button(workspace, /Ask sample agent|Find public agents/)).toHaveCount(0);
+    await expand(workspace);
     await expect(button(workspace, /Import & backup/i)).toBeVisible();
     await expect(workspace.getByText('Sample library', { exact: true })).toHaveCount(0);
     await expect(workspace.getByLabel('Ask the sample agent')).toHaveCount(0);
     expect(await library(workspace)).toEqual([]);
     await workspace.screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'workspace.png')});
+    await settings(workspace);
     await checkQuiet(run);
     console.log('Isolated Chromium', run.context.browser().version(), 'installed', manifest.version);
   } finally { await run.context.close(); }
@@ -187,6 +200,58 @@ test('real toolbar invocation fills title, cancels cleanly, saves to shared Inde
   } finally { await run.context.close(); }
 });
 
+test('popup refuses a changed address and a stale library before saving', async () => {
+  const run = await launch();
+  try {
+    const { site, workspace } = run;
+    const popup = await popupAction(run);
+    await site.evaluate(url => history.replaceState(null, '', url), otherUrl);
+    await button(popup, 'Save link').click();
+    await expect(popup.getByRole('status')).toContainText('page changed');
+    await capture(popup.locator('.popup'), 'popup-stale');
+    expect(await library(workspace)).toEqual([]);
+    await popup.close();
+
+    const stale = await popupAction(run);
+    await workspace.evaluate(() => new Promise((resolve, reject) => {
+      const request = indexedDB.open('ShelfEngine');
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction('state', 'readwrite');
+        tx.objectStore('state').put({ id:'library', revision:1 });
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => reject(tx.error);
+      };
+      request.onerror = () => reject(request.error);
+    }));
+    await button(stale, 'Save link').click();
+    await expect(stale.getByRole('status')).toContainText('library changed');
+    expect(await library(workspace)).toEqual([]);
+    await checkQuiet(run);
+  } finally { await run.context.close(); }
+});
+
+test('interrupted popup save reopens from committed data and cannot duplicate the link', async () => {
+  const run = await launch();
+  try {
+    const popup = await popupAction(run);
+    await expect(popup.getByText(/clears.*undo/i)).toHaveCount(0);
+    const closing = popup.waitForEvent('close');
+    await button(popup, 'Save link').evaluate(el => { el.click(); window.close(); });
+    await closing;
+    const reopened = await popupAction(run);
+    const rows = await library(run.workspace);
+    expect(rows.length).toBeLessThanOrEqual(1);
+    await expect(button(reopened, rows.length ? 'Update link' : 'Save link')).toBeVisible();
+    if (!rows.length) {
+      await button(reopened, 'Save link').dblclick();
+      await expect(reopened.getByRole('status')).toContainText('Saved');
+    }
+    expect((await library(run.workspace)).map(row => row.url)).toEqual([targetUrl]);
+    await checkQuiet(run);
+  } finally { await run.context.close(); }
+});
+
 // Headless Chromium does not expose native extension permission bubbles as web pages.
 // Exercise the real built import UI against a synthetic Chrome API boundary, keeping
 // approval and state verification separate from the native activeTab test above.
@@ -221,6 +286,7 @@ async function fixtures(page, allow) {
   }, { allow, first: targetUrl, second: otherUrl });
 }
 async function clickChrome(workspace) {
+  await expand(workspace);
   await button(workspace, /^Import Chrome bookmarks/i).first().click();
   const dialog = workspace.getByRole('dialog');
   await button(dialog, /Preview Chrome bookmarks/i).click();
@@ -401,6 +467,7 @@ test('native popup rejects oversized tags, then opens a selected link for shelf 
     const rows = await library(shelf);
     expect(rows).toHaveLength(1);
     expect(rows[0].tags).toBe('research, utility');
+    await expand(shelf);
     await button(shelf, /Import & backup/).click();
     const backup = shelf.waitForEvent('download');
     await button(shelf, /Back up bookmarks/).click();
@@ -417,6 +484,7 @@ test('explicit extension to private web and back transfer preserves source, orde
   const { context, workspace } = run;
   const origin = new URL(process.env.EXT_WEB_BASE).origin;
   async function choose(page, name, text) {
+    await expand(page);
     await page.locator('nav.rail').getByRole('button', { name: 'Import & backup' }).click();
     const panel = page.getByRole('region', {name: 'Import & backup'});
     await panel.getByLabel('Choose bookmarks file').setInputFiles({
@@ -514,6 +582,7 @@ test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a
       if (res.url().startsWith('https://')) console.log('Model request', new URL(res.url()).origin, res.status());
     });
     workspace.on('worker', w => console.log('Extension worker', new URL(w.url()).pathname));
+    await expand(workspace);
     await button(workspace,/Import & backup/).click();
     const panel = workspace.getByRole('region', { name: 'Import & backup' });
     const html = '<dl><dt><h3>Private ' + canary + '</h3><dl>' +
@@ -531,6 +600,8 @@ test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a
     const paraphrase = 'fix broken automobile';
     await query.fill(paraphrase); await query.press('Enter');
     await expect(workspace.getByRole('heading',{name:/No matching links/})).toBeVisible();
+    const original = await workspace.getByRole('tab', {selected:true}).getAttribute('id');
+    await settings(workspace);
     await indexButton(workspace).click();
     expect(modelTraffic).toEqual([]);
     const dialog = workspace.getByRole('dialog');
@@ -541,6 +612,7 @@ test('opt-in MiniLM extension worker indexes real synthetic metadata and ranks a
     console.log('Index outcome', status, 'time', (Date.now()-start)+'ms', 'origins', [...new Set(requests)], 'failed', failed);
     await dialog.screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'index.png')});
     await workspace.keyboard.press('Escape');
+    await workspace.locator('#' + original).click();
     await query.fill('budgeting'); await query.press('Enter');
     await expect(workspace.getByRole('main').getByRole('link').first()).toContainText('Household budgeting');
     // Submit while the earlier semantic rerank may still be in flight.
@@ -574,6 +646,8 @@ test('blocked model download leaves the saved metadata and lexical search intact
     await workspace.reload();
     await expect(workspace.getByRole('link', {name:targetTitle})).toBeVisible();
     const before = await library(workspace);
+    const original = await workspace.getByRole('tab', {selected:true}).getAttribute('id');
+    await settings(workspace);
     await indexButton(workspace).click();
     expect(network).toEqual([]);
     const dialog = workspace.getByRole('dialog');
@@ -582,6 +656,7 @@ test('blocked model download leaves the saved metadata and lexical search intact
     console.log('Blocked model message', await dialog.getByRole('status').innerText());
     await dialog.screenshot({path:path.join(process.env.EXT_EVIDENCE || 'node_modules/.cache/extension', 'index-unavailable.png')});
     await workspace.keyboard.press('Escape');
+    await workspace.locator('#' + original).click();
     const input = searchInput(workspace);
     await input.fill('storage'); await input.press('Enter');
     await expect(workspace.getByRole('link',{name:targetTitle})).toHaveAttribute('href', targetUrl);

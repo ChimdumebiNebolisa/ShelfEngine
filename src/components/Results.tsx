@@ -52,6 +52,7 @@ export function Results({ rows, selected, toggle, browsing, ordered, pageSize, m
           <div className="grow">
             {valid ? <a className="title" href={b.url} target="_blank" rel="noreferrer">{b.title}<ArrowUpRight /></a> : <strong>Unavailable link · {b.title}</strong>}
             <small>{b.domain}</small>
+            {b.folderPath && <small className="mobileFolder"><Folder />{b.folderPath}</small>}
             {!browsing && whyMatched && <small className="reason">{whyMatched}</small>}
           </div>
           <div className="meta">

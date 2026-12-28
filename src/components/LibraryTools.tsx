@@ -4,12 +4,11 @@ import { backupHtml, commitImport, previewImport, type ImportMode, type ImportPr
 import { buildIndex } from '../embeddings/embeddingService';
 import { inExtension, isSample } from '../db';
 import { chromeSnapshot } from '../import/chrome';
-import { Brand } from './Brand';
 import { Site } from './Results';
 import Dialog, { download } from './Dialog';
 import './libraryTools.css';
 
-type Props = { close: () => void; refresh: () => Promise<void> };
+type Props = { undo?: boolean; close: () => void; refresh: () => Promise<void> };
 
 function Review({ plan, chrome = false }: { plan: ImportPreview; chrome?: boolean }) {
   const [limit, show] = useState(3);
@@ -65,7 +64,7 @@ function Review({ plan, chrome = false }: { plan: ImportPreview; chrome?: boolea
   </div>;
 }
 
-export function ImportDialog({ close, refresh, sample }: Props & { sample?: () => void }) {
+export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<ImportPreview>();
   const [mode, setMode] = useState<ImportMode>('merge');
@@ -144,7 +143,7 @@ export function ImportDialog({ close, refresh, sample }: Props & { sample?: () =
           </div>}
         </fieldset>}
         {preview.shelfName && <p>Merge creates a separate shelf in this order. Matching links keep their existing titles and tags.</p>}
-        {!noChange && !preview.blocked && <p className="import-note"><Info />Importing clears the last shelf undo.</p>}
+        {undo && !noChange && !preview.blocked && <p className="import-note"><Info />Importing clears the last shelf undo.</p>}
         {noChange && <p>All valid links are already saved. No changes needed.</p>}
       </>}
       {busy && <p role="status">{busy}</p>}
@@ -160,7 +159,6 @@ export function ImportDialog({ close, refresh, sample }: Props & { sample?: () =
       </div>
     </div>
     <div className="import-guide">
-      <Brand />
       <h2>Your {inExtension ? 'extension' : 'private'} library</h2>
       <div><Monitor /><div><strong>Stored in this browser</strong>
         <p>Your bookmarks and shelves stay in this {inExtension ? 'extension' : 'browser'}. The website and extension have separate libraries. Transfer shelves manually with JSON.</p>
@@ -210,7 +208,7 @@ export function IndexDialog({ close, refresh, progress }: Props & { progress: st
 }
 
 
-export function ChromeDialog({ close, refresh }: Props) {
+export function ChromeDialog({ close, refresh, undo }: Props) {
   const [preview, set] = useState<ImportPreview>();
   const [busy, wait] = useState(false);
   const [error, tell] = useState('');
@@ -232,7 +230,7 @@ export function ChromeDialog({ close, refresh }: Props) {
       <p>{preview ? 'Chrome access released. Review this snapshot before importing.' : 'Read your Chrome bookmarks once and preview new links.'}</p>
       <p>Chrome grants read and write access together. ShelfEngine only reads, then releases access. It never changes your Chrome bookmarks.</p>
       {preview && <Review plan={preview} chrome />}
-      <p>Existing titles and tags stay unchanged. No automatic updates or deletions. Importing clears shelf undo.</p>
+      <p>Existing titles and tags stay unchanged. No automatic updates or deletions.{undo && ' Importing clears shelf undo.'}</p>
       {error && <p role="alert">{error}</p>}
     </div>
     <footer><button disabled={busy} onClick={close}>Cancel</button>

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
-export default function Dialog({ title, close, children }: {
-  title: string; close: () => void; children: ReactNode;
+export default function Dialog({ title, close, children, page }: {
+  page?: boolean; title: string; close: () => void; children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -10,8 +10,8 @@ export default function Dialog({ title, close, children }: {
     element.showModal();
     return () => element.close();
   }, []);
-  return <dialog ref={ref} aria-label={title} onCancel={event => { event.preventDefault(); close(); }}>
-    <header role="none"><h2>{title}</h2><button aria-label="Close" onClick={close}><X /></button></header>
+  return <dialog className={page ? 'reviewPage' : undefined} ref={ref} aria-label={title} onCancel={event => { event.preventDefault(); close(); }}>
+    <header role="none">{page ? <h1>{title}</h1> : <h2>{title}</h2>}<button aria-label="Close" onClick={close}><X /></button></header>
     {children}
   </dialog>;
 }

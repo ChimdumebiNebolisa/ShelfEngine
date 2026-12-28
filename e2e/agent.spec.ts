@@ -7,6 +7,8 @@ test('agent preserves the topic and latest limit through refinements and approva
   });
   await page.goto('/');
   await expect(page.locator('.bookmarks li').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const input = page.getByLabel('Ask the sample agent');
   async function ask(message: string) {
     await expect(input).toBeEditable({ timeout: 30000 });
@@ -46,6 +48,8 @@ test('agent preserves the topic and latest limit through refinements and approva
 test('agent respects exclusions and reuses prior results instead of searching the word results', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.bookmarks li').first()).toBeVisible();
+  await page.getByRole('button', {name: 'Expand sidebar'}).click();
+  await page.locator('.rail').getByRole('button', {name:'Ask sample agent'}).click();
   const input = page.getByLabel('Ask the sample agent');
   await input.fill('Make a shelf about asynchronous tests excluding Playwright');
   await input.press('Enter');

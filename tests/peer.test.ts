@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { atlas, checkPeer, findAgents, parseDirectory } from '../src/peer';
+import { describe, expect, it, vi } from 'vitest';
+import { atlas, checkPeer, declineLookup, findAgents, parseDirectory, reviewLookup, type Lookup } from '../src/peer';
 
 const manifest = {
   networks: [{ name: 'agent_atlas', front_man: 'atlas_guide', hocon: './agent_atlas.network.json' }],
@@ -13,8 +13,27 @@ const graph = {
 
 describe('public directory permissions', () => {
   it('requires explicit permission before loading', async () => {
-    await expect(findAgents(true, new AbortController().signal, 'my private task' as 'travel')).rejects.toThrow('Permission');
-    await expect(findAgents(false, new AbortController().signal)).rejects.toThrow('Permission');
+    expect(() => reviewLookup('my private task' as 'travel', 1)).toThrow('Permission');
+    await expect(findAgents(false as unknown as Lookup, new AbortController().signal)).rejects.toThrow('Permission');
+  });
+  it('requires the exact one-use snapshot and cannot retry a denied, expired or interrupted request', async () => {
+    const signal = AbortSignal.abort();
+    const request = reviewLookup('research', 4);
+    expect(Object.isFrozen(request)).toBe(true);
+    expect(Object.isFrozen(request.args)).toBe(true);
+    expect(request).toMatchObject({endpoint: atlas + '/api/mcp', tool: 'search_directory', args: { query: 'research' }, revision: 4 });
+    await expect(findAgents({ ...request }, signal)).rejects.toThrow('Permission');
+    await expect(findAgents(request, signal)).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(findAgents(request, signal)).rejects.toThrow('Permission');
+    const denied = reviewLookup('travel', 5);
+    declineLookup(denied);
+    await expect(findAgents(denied, signal)).rejects.toThrow('Permission');
+    vi.useFakeTimers();
+    try {
+      const expired = reviewLookup('conformance', 6);
+      vi.setSystemTime(expired.expires);
+      await expect(findAgents(expired, signal)).rejects.toThrow('Permission');
+    } finally { vi.useRealTimers(); }
   });
   it('allows only the declared task and denies other hosts, name collisions and incompatible schemas', () => {
     expect(checkPeer(manifest, graph).tools[0].tools[0].tools).toEqual(['search_directory']);

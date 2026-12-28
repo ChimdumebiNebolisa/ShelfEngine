@@ -1,6 +1,6 @@
 # V3 product contract
 
-[The 3.2 workspace guide](TABBED_WORKSPACE.md) describes the current UI, session retention, migration and release workflow. The approval and namespace rules below continue to apply.
+[The 3.3 workspace guide](TABBED_WORKSPACE.md) describes the current UI, session retention, migration and release workflow. The approval and namespace rules below continue to apply.
 
 The current release adds [local reading lists and citation checks](LOCAL_AI.md) and replaces the extension bridge with a [standalone MV3 library](../extension/README.md). Private planning can use Gemini Nano through Chrome's Prompt API without contacting the public agent. The two web libraries and extension have separate storage.
 

@@ -11,6 +11,7 @@ export interface ShelfDraft {
   shelfId?: string;
   baseRevision: number;
   source: 'manual' | 'agent';
+  orderSource?: Shelf['orderSource'];
 }
 
 export interface Proposal {
@@ -24,8 +25,9 @@ export interface Proposal {
 const proposals = new WeakSet<Proposal>();
 
 async function validate(draft: ShelfDraft): Promise<Shelf | undefined> {
-  const keys = ['name', 'purpose', 'bookmarkIds', 'shelfId', 'baseRevision', 'source'];
+  const keys = ['name', 'purpose', 'bookmarkIds', 'shelfId', 'baseRevision', 'source', 'orderSource'];
   if (Object.keys(draft).some(key => !keys.includes(key)) ||
+      (draft.orderSource !== undefined && !['nano','rules','edited'].includes(draft.orderSource)) ||
       !['manual', 'agent'].includes(draft.source) ||
       (draft.shelfId !== undefined && (typeof draft.shelfId !== 'string' || !draft.shelfId))) {
     throw new Error('Unsupported shelf change.');
@@ -74,6 +76,7 @@ export async function approveProposal(proposal: Proposal): Promise<Shelf> {
     const shelf: Shelf = {
       id: previous?.id ?? id, name: draft.name.trim(), purpose: draft.purpose.trim(),
       bookmarkIds: draft.bookmarkIds, source: draft.source, revision,
+      ...(draft.orderSource && { orderSource: draft.orderSource }),
       ...(previous?.originalSource && { originalSource: previous.originalSource }),
       createdAt: previous?.createdAt ?? now, updatedAt: now,
     };

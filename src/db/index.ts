@@ -35,6 +35,7 @@ export interface Shelf {
   purpose: string;
   bookmarkIds: number[];
   source: 'manual' | 'agent' | 'import';
+  orderSource?: 'nano' | 'rules' | 'edited';
   originalSource?: 'manual' | 'agent' | 'import';
   revision: number;
   createdAt: number;

@@ -37,12 +37,10 @@ function choice(reply: string, remaining: string[]): { index: number; role: Read
   return { index, role: item.stage };
 }
 
-export async function nanoOrder(books: Link[], goal: string, cancel: AbortSignal,
-  progress: (fraction: number | null, step?: number) => void) {
+async function withNano<T>(cancel: AbortSignal, progress: (fraction: number) => void,
+  run: (session: Session, signal: AbortSignal, stopped: Promise<never>) => Promise<T>) {
   const api = model();
   if (!api) throw new DOMException('Gemini Nano is unavailable.', 'NotSupportedError');
-  if (!books.length || books.length > 12 || books.some(b => !Number.isSafeInteger(b.id)) ||
-    new Set(books.map(b => b.id)).size !== books.length) throw new Error('Choose 1 to 12 distinct sources.');
   cancel.throwIfAborted();
   const deadline = new AbortController();
   const signal = AbortSignal.any([cancel, deadline.signal]);
@@ -68,6 +66,27 @@ export async function nanoOrder(books: Link[], goal: string, cancel: AbortSignal
     signal.throwIfAborted();
     clearTimeout(timer);
     timer = setTimeout(expire, 120_000);
+    return await run(session, signal, stopped);
+  } catch (error) {
+    signal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', stop);
+    session?.destroy();
+  }
+}
+
+// Settings can prepare Chrome’s component without sending a prompt or keeping a session alive.
+export function prepareNano(cancel: AbortSignal, progress: (fraction: number) => void) {
+  return withNano(cancel, progress, async () => {});
+}
+
+export async function nanoOrder(books: Link[], goal: string, cancel: AbortSignal,
+  progress: (fraction: number | null, step?: number) => void) {
+  if (!books.length || books.length > 12 || books.some(b => !Number.isSafeInteger(b.id)) ||
+    new Set(books.map(b => b.id)).size !== books.length) throw new Error('Choose 1 to 12 distinct sources.');
+  return withNano(cancel, progress, async (session, signal, stopped) => {
     const sources = books.map((b, i) => ({ source: String.fromCharCode(65 + i), title: b.title.slice(0, 160),
       site: b.domain.slice(0, 100), folder: b.folderPath.slice(-100), tags: b.tags?.slice(0, 100) }));
     const remaining = [...sources];
@@ -100,12 +119,5 @@ export async function nanoOrder(books: Link[], goal: string, cancel: AbortSignal
     }
     signal.throwIfAborted();
     return order;
-  } catch (error) {
-    signal.throwIfAborted();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener('abort', stop);
-    session?.destroy();
-  }
+  });
 }

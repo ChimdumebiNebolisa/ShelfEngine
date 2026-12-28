@@ -70,9 +70,10 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
   const alive = useRef(true);
   const committing = useRef(false);
   const record = (entry: string) => patch(t => ({ activity: [...t.activity.slice(-18), entry] }));
-  const select = (ids: number[]) => patch({ selected: ids, plan: undefined, sheet: false, planning: ids.length > 0 });
+  const select = (ids: number[]) => patch({ selected: ids });
   function cancel() {
     running.current?.abort();
+    if (agent && running.current) patch({ rows: undefined, proposal: undefined, query: '' });
     if (active.restoreSearch && running.current) patch({ restoreSearch: false });
     running.current = undefined;
     if (approval.current) setDraft(undefined);
@@ -85,6 +86,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
     alive.current = true;
     return () => {
       alive.current = false;
+      if (running.current && agent) patch({ rows: undefined, query: '', proposal: undefined });
       running.current?.abort();
       approval.current?.(null);
       approval.current = undefined;
@@ -92,14 +94,16 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
   }, []);
   useEffect(() => {
     if (active.restoreSearch && !agent && active.revision === library.revision) void run(active.query, filter, true);
-    else if (active.launch !== undefined) void run(active.launch);
+    else if (!agent && active.launch !== undefined) void run(active.launch);
   }, []);
   useEffect(() => {
     if (active.revision === library.revision || active.kind === 'review') return;
     if (running.current && !committing.current) cancel();
-    patch({ revision: library.revision, rows: undefined, restoreSearch: false, selected: [], proposal: undefined,
-      plan: undefined, planning: false, history: [], filter: {}, query: '', scroll: 0 });
-    if (!committing.current) setStatus('Library updated. Review your sources again.');
+    const valid = new Set(library.books.map(b => b.id));
+    const keep = active.planning && active.pinned?.every(id => valid.has(id));
+    patch({ revision: library.revision, rows: undefined, restoreSearch: false, selected: selected.filter(id => valid.has(id)), proposal: undefined,
+      ...(!keep && { plan: undefined, planning: false, pinned: undefined, sheet: false }), history: [], filter: {}, query: '', scroll: 0 });
+    if (!committing.current) setStatus(active.planning && !keep ? 'A reading source was removed. Select the remaining links to plan again.' : 'Library updated. Review your sources again.');
   }, [library.revision, active.revision]);
 
   async function save(change: ShelfDraft) {
@@ -113,7 +117,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
     if (!alive.current) return;
     const activity = [...active.activity.slice(-14), 'Validated the reviewed order and library version',
       'Saved ' + saved.bookmarkIds.length + ' links to “' + saved.name + '” in this browser'];
-    nav.open('shelf', { shelfId: saved.id, activity, revision: saved.revision, scroll: 0, selected: [], planning: false, plan: undefined },
+    nav.open('shelf', { shelfId: saved.id, parent: active.kind === 'review' ? active.parent : active.id, activity, revision: saved.revision, scroll: 0, selected: [] },
       active.kind === 'review' || nav.desk.tabs.length === 12);
   }
   async function approve() {
@@ -148,14 +152,22 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
       await undoShelf(library.revision);
       nav.advance(library.revision + 1);
       await refresh();
-      if (alive.current) nav.open('library', { activity: ['Restored the previous shelf state'], scroll: 0 }, true);
+      if (alive.current) {
+        const parent = nav.desk.tabs.find(t => t.id === active.parent && t.id !== active.id);
+        const next = parent ?? nav.desk.tabs.find(t => t.kind === 'library');
+        if (next) {
+          nav.patch(t => ({ activity: [...t.activity, 'Restored the previous shelf state'] }), next.id);
+          nav.focus(next.id);
+        } else nav.open('library', { activity: ['Restored the previous shelf state'] }, true);
+        nav.say('Last shelf change undone.');
+      }
     } catch (e) { setError((e as Error).message); }
   }
   function review(ids: number[], edit?: Shelf) {
     setError('');
     if (busy) cancel();
     setDraft(edit ? { shelfId: edit.id, source: edit.source === 'agent' ? 'agent' : 'manual',
-      name: edit.name, purpose: edit.purpose, bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
+      name: edit.name, purpose: edit.purpose, orderSource: edit.orderSource, bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
       : { name: '', purpose: '', bookmarkIds: ids, baseRevision: library.revision, source: 'manual' });
   }
 
@@ -166,7 +178,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
     if (!message && agent) return;
     setError('');
     patch({ query: message, text: agent ? '' : message, rows: [], proposal: undefined,
-      ...(!restoring && { planning: false, plan: undefined, sheet: false, scroll: 0, limit: 40 }),
+      ...(!restoring && { scroll: 0, limit: 40 }),
       revision: library.revision, launch: undefined, restoreSearch: restoring,
       selected: agent ? [] : selected, filter: filters });
     didSave.current = false;
@@ -226,7 +238,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
         signal.throwIfAborted();
         if (pending) {
           select(pending.bookmarkIds);
-          patch({ proposal: pending, planning: true });
+          patch({ proposal: pending });
           record('Checked ' + pending.bookmarkIds.length + ' proposed links against search results');
         }
         patch(t => ({ history: [...t.history.slice(-2), { message, reply }] }));

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Synthetic lifecycle and rejection tests only. Native measurements use evaluation/nano.mjs.
 import { afterEach, expect, it, vi } from 'vitest';
-import { nanoOrder } from '../src/nano';
+import { nanoOrder, prepareNano } from '../src/nano';
 import { parseBookmarksHtml } from '../src/import/parseBookmarksHtml';
 import { fixture } from '../evaluation/nano-fixture.mjs';
 
@@ -68,6 +68,24 @@ it('destroys a session that arrived after cancellation without requesting any de
   await expect(attempt).rejects.toMatchObject({ name: 'AbortError' });
   expect(destroy).toHaveBeenCalledOnce();
   expect(prompt).not.toHaveBeenCalled();
+});
+
+it('prepares a local session without prompting and always releases the session', async () => {
+  const destroy = vi.fn();
+  const prompt = vi.fn();
+  const progress = vi.fn();
+  const create = vi.fn(async ({ monitor }) => {
+    const target = new EventTarget();
+    monitor(target);
+    target.dispatchEvent(Object.assign(new Event('downloadprogress'), { loaded: .75 }));
+    return { destroy, prompt };
+  });
+  vi.stubGlobal('LanguageModel', { create });
+  await prepareNano(new AbortController().signal, progress);
+  expect(progress).toHaveBeenCalledWith(.75);
+  expect(create).toHaveBeenCalledOnce();
+  expect(prompt).not.toHaveBeenCalled();
+  expect(destroy).toHaveBeenCalledOnce();
 });
 
 it('preserves native quota and denial errors with no hidden retry or residual timer', async () => {

@@ -32,7 +32,7 @@ node evaluation/nano.mjs web ../reading-evidence/web
 
 ## Reading the evidence
 
-- The extension run checks the installed manifest, HTML, script, style and runtime files against the ZIP. The web run records the deployed origin and entry assets. Pair each result with the release commit and deployment evidence.
+- The extension run checks the installed manifest, HTML, script, style and runtime files against the ZIP. The web run records the origin and entry assets. A final loopback preview URL argument selects a local candidate for the web run. Keep candidate and deployed runs separate. Pair each result with the release commit and deployment evidence.
 - Each task measures the visible retrieval order, default title rules and, in Stable, a real button click when Nano is ready. The document-level diagnostic event reports each validated source letter and stage. The harness maps letters back to the original list and verifies the rendered result, review, explicit save, reload and undo. Only complete validated native results count. The two repeat tasks and 12-link case are reported separately.
 - `results.json` records attempts, coverage, exact order, pair and stage counts, elapsed time, screenshots by task, and sampled Windows process memory. First-request timing may include session warm-up. Later requests create fresh sessions. Private commit and working set cover browser-reported processes only. Stage labels are subjective. Small synthetic results do not establish general quality.
 - The safety cases exercise rules without inference, stop, tab switching and planner closure after the first decision, and a prewarmed page with CDP offline emulation. Reload checks app persistence. Browser restart and native permission decisions require separate evidence.
