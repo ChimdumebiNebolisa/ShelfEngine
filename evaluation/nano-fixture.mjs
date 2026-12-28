@@ -52,12 +52,25 @@ export async function snapshot(page, records) {
   }, records);
 }
 
-export async function observe(page) {
+export function classifyRequest(raw, method, app) {
+  const u = new URL(raw);
+  const own = u.origin === new URL(app).origin;
+  const api = /^\/api(?:\/|$)/.test(u.pathname);
+  const model = u.protocol === 'https:' && /(^|\.)(huggingface\.co|hf\.co)$/.test(u.hostname);
+  if (own && api) return 'application API';
+  if (method !== 'GET' && method !== 'HEAD') return 'unexpected';
+  if (own) return 'application asset';
+  if (!model) return 'unexpected';
+  if (u.pathname.startsWith('/api/resolve-cache/models/Xenova/all-MiniLM-L6-v2/')) return 'MiniLM cache redirect';
+  return api ? 'unexpected' : 'model host asset';
+}
+
+export async function observe(page, app) {
   const all = ['web','extension','control'].flatMap(surface =>
     Object.entries(fixture(surface).markers).map(([field, value]) => [surface + '.' + field, value]));
   all.push(['legacy.url','bramble67531']);
   const evidence = { requests: 0, bodies: 0, checkedHeaders: 0, protocolRequests: 0, console: 0, sockets: 0,
-    apiCalls: 0, sourceRequests: 0, hosts: {}, matches: [] };
+    apiCalls: 0, unexpected: 0, routes: {}, sourceRequests: 0, hosts: {}, matches: [] };
   const pending = [];
   const scan = (where, text) => {
     const lower = text.toLowerCase();
@@ -76,7 +89,11 @@ export async function observe(page) {
     const u = new URL(req.url());
     evidence.requests++;
     evidence.hosts[u.hostname] = (evidence.hosts[u.hostname] || 0) + 1;
-    if (u.pathname.startsWith('/api/')) evidence.apiCalls++;
+    const category = classifyRequest(req.url(), req.method(), app);
+    const key = [req.method(), u.hostname, category].join(' ');
+    evidence.routes[key] = (evidence.routes[key] || 0) + 1;
+    if (category === 'application API') evidence.apiCalls++;
+    if (category === 'unexpected') evidence.unexpected++;
     if (u.hostname === 'private.example') evidence.sourceRequests++;
     scan('url', req.url());
     if (req.postDataBuffer()) { evidence.bodies++; scan('body', req.postDataBuffer().toString()); }

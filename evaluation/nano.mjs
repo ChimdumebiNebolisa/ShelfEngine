@@ -60,7 +60,7 @@ async function prepare() {
   report.browser = browser.version();
   if (!control) expect(report.browser).toEqual(report.environment.stable);
   report.extension = extension;
-  traffic = await observe(page);
+  traffic = await observe(page, url);
   report.traffic = traffic.evidence;
   if (extension) await page.reload(); else await page.goto(url);
   await page.bringToFront();
@@ -339,7 +339,7 @@ try {
   if (memory) { report.memory = memory.samples; memory.close(); }
   if (traffic) await traffic.finish();
   const t = report.traffic;
-  report.privacy = Boolean(t && !t.apiCalls && !t.sourceRequests && !t.matches.length &&
+  report.privacy = Boolean(t && !t.apiCalls && !t.unexpected && !t.sourceRequests && !t.matches.length &&
     t.checkedHeaders === t.requests && !t.bodies && !t.sockets &&
     Object.keys(t.hosts).every(host => /(^|\.)(huggingface\.co|hf\.co)$/.test(host) || host === new URL(url).hostname));
   report.nativeVerified = !control && report.page?.nativeMethods.length === 2 &&

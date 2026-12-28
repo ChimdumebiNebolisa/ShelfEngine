@@ -1,5 +1,18 @@
 import { expect, it } from 'vitest';
+import { classifyRequest } from '../evaluation/nano-fixture.mjs';
 import { decisionsMatch, score, summary, tasks } from '../evaluation/nano-score.mjs';
+
+it('distinguishes MiniLM redirects from app APIs without accepting unknown API traffic', () => {
+  const app = 'https://shelf-engine.vercel.app';
+  const asset = 'https://huggingface.co/api/resolve-cache/models/Xenova/all-MiniLM-L6-v2/main/config.json';
+  expect(classifyRequest(asset, 'GET', app)).toBe('MiniLM cache redirect');
+  expect(classifyRequest(app + '/api/chat/completions', 'POST', app)).toBe('application API');
+  for (const [url, method] of [[asset, 'POST'], [asset.replace('https:', 'http:'), 'GET'],
+    [asset.replace('Xenova', 'Elsewhere'), 'GET'], [app + '/api/chat', 'GET'],
+    ['https://huggingface.co/api/agent', 'GET'], ['https://example.test/asset', 'GET']]) {
+    expect(classifyRequest(url, method, 'chrome-extension://test/workspace.html')).toBe('unexpected');
+  }
+});
 
 it('keeps the frozen source IDs distinct and stress comparisons independent', () => {
   const ids = tasks.flatMap((task: { import: string[] }) => task.import);
