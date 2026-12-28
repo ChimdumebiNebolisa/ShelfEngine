@@ -1,0 +1,2 @@
+ShelfEngine is MIT licensed. See LICENSE.txt.
+This package uses ONNX Runtime Web (MIT, Microsoft Corporation, https://github.com/microsoft/onnxruntime/blob/main/LICENSE), Transformers.js (Apache-2.0, https://github.com/huggingface/transformers.js), React (MIT, Meta), Dexie (Apache-2.0), MiniSearch (MIT), DM Sans (OFL-1.1), Lucide (ISC) and its dependencies. See the repository lockfile for exact versions. Optional MiniLM weights are downloaded from the pinned Xenova/all-MiniLM-L6-v2 revision.

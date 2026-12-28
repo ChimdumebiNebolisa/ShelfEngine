@@ -10,6 +10,7 @@ export interface ExportBookmark {
   title: string;
   folderPath: string;
   addDate: number | null;
+  tags?: string;
 }
 
 function escapeHtml(text: string): string {
@@ -44,7 +45,8 @@ function emitNode(node: TreeNode, indent: string): string {
   const parts: string[] = [];
   for (const link of node.links) {
     const addDate = link.addDate != null ? String(link.addDate) : '0';
-    parts.push(`${indent}<dt><a href="${escapeHtml(link.url)}" add_date="${addDate}">${escapeHtml(link.title)}</a>`);
+    const tags = link.tags ? ' tags="' + escapeHtml(link.tags) + '"' : '';
+    parts.push(`${indent}<dt><a href="${escapeHtml(link.url)}" add_date="${addDate}"${tags}>${escapeHtml(link.title)}</a>`);
   }
   for (const [name, child] of Object.entries(node.children)) {
     const childIndent = indent + '  ';

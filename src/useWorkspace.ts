@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { db, isSample, type Bookmark, type Shelf } from './db';
+import { db, inExtension, isSample, type Bookmark, type Shelf } from './db';
 import { getEmbeddingStats } from './embeddings/embeddingService';
 import { ensureSample } from './import/importService';
 import { approveProposal, createProposal, undoShelf, type ShelfDraft } from './shelves';
@@ -16,6 +16,8 @@ export function useWorkspace() {
   const [active, setActive] = useState('');
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [activity, trace] = useState<string[]>([]);
+  const record = (entry: string) => trace(prev => [...prev.slice(-11), entry]);
   const [filter, setFilter] = useState<SearchFilters>({});
   const [rows, setRows] = useState<SearchResult[]>();
   const [query, setQuery] = useState('');
@@ -52,10 +54,26 @@ export function useWorkspace() {
         await ensureSample(await response.text());
       }
       await refresh();
+      if (inExtension && location.hash.startsWith('#capture=')) {
+        const id = Number(location.hash.slice(9));
+        if (Number.isSafeInteger(id) && await db.bookmarks.get(id)) select([id]);
+        window.history.replaceState(null, '', location.pathname);
+      }
     }
     start().catch(() => setError('Unable to open this library. Check site storage permissions and reload.'));
     return () => running.current?.abort();
   }, []);
+  useEffect(() => {
+    if (!inExtension || !ready || busy || draft || saving) return;
+    const onFocus = async () => {
+      if (((await db.state.get('library'))?.revision ?? 0) === library.revision) return;
+      await refresh();
+      open();
+      setStatus('Updated with changes from another window.');
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [ready, busy, draft, saving, library.revision]);
 
   function cancel() {
     running.current?.abort();
@@ -68,6 +86,7 @@ export function useWorkspace() {
   }
   function open(id = '') {
     cancel();
+    trace([]);
     setActive(id);
     select([]);
     setRows(undefined);
@@ -84,6 +103,8 @@ export function useWorkspace() {
     setDraft(undefined);
     await refresh();
     open(saved.id);
+    trace([...activity.slice(-10), 'Validated the reviewed order and library version',
+      'Saved ' + saved.bookmarkIds.length + ' links to “' + saved.name + '” in this browser']);
     setStatus('Shelf saved in this browser.');
   }
   async function approve() {
@@ -100,6 +121,7 @@ export function useWorkspace() {
   }
   function decline() {
     if (saving) return;
+    record('Declined the shelf. No shelf changes saved.');
     approval.current?.(null);
     approval.current = undefined;
     setDraft(undefined);
@@ -110,6 +132,7 @@ export function useWorkspace() {
       await undoShelf(library.revision);
       await refresh();
       open();
+      record('Restored the previous shelf state');
       setStatus('Last shelf change undone.');
     } catch (e) { setError((e as Error).message); }
   }
@@ -124,6 +147,7 @@ export function useWorkspace() {
   async function run(input: string, filters = filter) {
     cancel();
     const message = input.trim();
+    if (!agent || !history.length) trace([]);
     if (!message && agent) return;
     setError('');
     setQuery(message);
@@ -134,7 +158,12 @@ export function useWorkspace() {
     running.current = controller;
     const { signal } = controller;
     setBusy(true);
-    const step = (text: string) => { if (!signal.aborted) setStatus(text); };
+    const step = (text: string) => {
+      if (!signal.aborted) {
+        setStatus(text);
+        if (text) record(text.replace(/…$/, ''));
+      }
+    };
     const show = (items: SearchResult[]) => { if (!signal.aborted) setRows(items); };
     let warning = '';
     let candidates: SearchResult[] = [];
@@ -147,6 +176,7 @@ export function useWorkspace() {
       signal.throwIfAborted();
       show(items);
       candidates = items;
+      record('Found ' + items.length + ' links for “' + text + '” in ' + (isSample ? 'the sample' : 'your local library'));
       return items.map(r => ({ id: r.bookmark.id!, title: r.bookmark.title, reason: r.whyMatched }));
     }
     async function validated(ids: (number | string)[], name: string, purpose: string) {
@@ -180,6 +210,7 @@ export function useWorkspace() {
         if (pending) {
           select(pending.bookmarkIds);
           suggest(pending);
+          record('Checked ' + pending.bookmarkIds.length + ' proposed links against search results');
         }
         setHistory(prev => [...prev.slice(-2), { message, reply }]);
       } else await find(message);
@@ -204,7 +235,7 @@ export function useWorkspace() {
     }
   }
 
-  return { library, refresh, ready, open, shelf, byId, error, setError, status, busy, cancel, agent,
+  return { library, refresh, ready, open, shelf, byId, error, setError, status, busy, cancel, agent, activity, record,
     switchMode: (value: boolean) => { open(); setAgent(value); }, history, run, rows, query, filter,
     filterBy: (next: SearchFilters, input: string) => { setFilter(next); void run(input, next); },
     selected, select, toggle: (id: number) => select(selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]),

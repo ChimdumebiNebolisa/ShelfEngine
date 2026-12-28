@@ -3,6 +3,7 @@ export interface ParsedBookmark {
   title: string;
   folderPath: string;
   addDate: number | null;
+  tags?: string;
 }
 
 /** Parse Netscape bookmark links as inert template content. Never load imported resources. */
@@ -22,6 +23,8 @@ export function parseBookmarksHtml(html: string): ParsedBookmark[] {
       const header = previous?.tagName === 'DT' ? previous.firstElementChild : previous;
       if (header?.tagName === 'H3') folders.unshift(header.textContent?.trim() ?? '');
     }
-    return { url, title, folderPath: folders.join('/'), addDate };
+    const tags = link.getAttribute('tags')?.trim();
+    const safe = tags && tags.length <= 280 && !/[\u0000-\u001f]/.test(tags);
+    return { url, title, folderPath: folders.join('/'), addDate, ...(safe ? { tags } : {}) };
   });
 }

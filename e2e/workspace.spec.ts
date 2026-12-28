@@ -145,3 +145,28 @@ test('runtime approval binds the visible sample draft and declining writes nothi
   await expect(page.getByText('Edit shelf')).toBeVisible();
   await expect(page.locator('.bookmarks')).toContainText(/accessibility/i);
 });
+test('live Atlas provides references for two more public scopes, each with separate consent', async ({ page }) => {
+  test.skip(!process.env.LIVE_PEER, 'Requires public Agent Atlas');
+  test.setTimeout(150000);
+  const calls: string[] = [];
+  page.on('request', req => {
+    if (req.url() === 'https://agent-atlas-phi.vercel.app/api/mcp' && req.postDataJSON().method === 'tools/call')
+      calls.push(req.postDataJSON().params.arguments.query);
+  });
+  await page.goto('/');
+  for (const topic of ['research', 'travel']) {
+    await page.getByText('Find public agents').click();
+    await page.getByLabel('Public topic').selectOption(topic);
+    await expect(page.locator('dialog pre')).toContainText(JSON.stringify({query:topic}));
+    expect(calls).not.toContain(topic);
+    await page.getByText('Allow once').click();
+    await expect(page.locator('dialog [role=status]')).toContainText(/Reported by|unavailable/,{timeout:50000});
+    await expect(page.locator('dialog [role=status]')).toContainText('Reported by');
+    const names = await page.locator('dialog section .title').allTextContents();
+    expect(names.length).toBeGreaterThan(0);
+    console.log('Public directory',topic,names);
+    await page.keyboard.press('Escape');
+  }
+  expect(calls).toEqual(['research','travel']);
+  await expect(page.locator('.bookmarks li')).toHaveCount(30);
+});

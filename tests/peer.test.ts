@@ -13,6 +13,7 @@ const graph = {
 
 describe('public directory permissions', () => {
   it('requires explicit permission before loading', async () => {
+    await expect(findAgents(true, new AbortController().signal, 'my private task' as 'travel')).rejects.toThrow('Permission');
     await expect(findAgents(false, new AbortController().signal)).rejects.toThrow('Permission');
   });
   it('allows only the declared task and denies other hosts, name collisions and incompatible schemas', () => {

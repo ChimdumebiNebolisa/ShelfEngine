@@ -2,7 +2,8 @@ import { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { backupHtml, commitImport, previewImport, type ImportPreview } from '../import/importService';
 import { buildIndex } from '../embeddings/embeddingService';
-import { isSample } from '../db';
+import { inExtension, isSample } from '../db';
+import { chromeSnapshot } from '../import/chrome';
 import Dialog, { download } from './Dialog';
 
 type Props = { close: () => void; refresh: () => Promise<void> };
@@ -32,7 +33,7 @@ export function ImportDialog({ close, refresh }: Props) {
   }
   return <Dialog title="Import & backup" close={() => !busy && close()}>
     <p>Import a browser bookmarks HTML file or ShelfEngine shelf JSON into My library. Files stay in this browser. Importing clears the last shelf undo.</p>
-    <p>Close older ShelfEngine tabs and pause the legacy sync extension before importing. Older tabs can still change this library.</p>
+    {!inExtension && <p>Close older ShelfEngine tabs and pause the legacy sync extension before importing. Older tabs can still change this library.</p>}
     <fieldset disabled={busy}>
       <legend>Import method</legend>
       {(['merge', 'replace'] as const).map(option => <label key={option} className="inline">
@@ -73,12 +74,43 @@ export function IndexDialog({ close, refresh, progress }: Props & { progress: st
     finally { setWorking(false); await refresh(); }
   }
   return <Dialog title="Local search" close={() => { ctrl.current?.abort(); close(); }}>
-    <p>Text search is ready. Enable related matches by downloading MiniLM and indexing titles, domains and folders here in your browser. Your links stay on this device.</p>
+    <p>Text search is ready. Enable related matches by downloading MiniLM and indexing titles, tags, domains and folders here in your browser. Your links stay on this device.</p>
     <strong>{progress}</strong>
     <p role="status">{status}</p>
     {working ? <button className="outline" onClick={() => ctrl.current?.abort()}>Cancel indexing</button> :
       <button className="primary" onClick={index}>Build local index</button>}
-    <p>Chrome extension sync is paused to protect local changes. Use a bookmark file to update My library.</p>
+    <p>Refresh the index after adding links. Search stays available without it.</p>
     {isSample && <p>The <a href="/agent-manifest.json" target="_blank" rel="noreferrer">published agent</a> can only work with the sample. Local search never calls it.</p>}
+  </Dialog>;
+}
+
+export function ChromeDialog({ close, refresh }: Props) {
+  const [preview, set] = useState<Awaited<ReturnType<typeof chromeSnapshot>>>();
+  const [busy, wait] = useState(false);
+  const [error, tell] = useState('');
+  async function sync() {
+    wait(true);
+    tell('');
+    try {
+      if (!preview) set(await chromeSnapshot());
+      else {
+        await commitImport(preview.plan);
+        await refresh();
+        close();
+      }
+    } catch (e) { tell((e as Error).message); }
+    finally { wait(false); }
+  }
+  return <Dialog title="Sync from Chrome" close={() => !busy && close()}>
+    <p>Read Chrome bookmarks once and preview new links. Chrome grants read and write access together. ShelfEngine only reads, then releases access. No automatic updates or deletions.</p>
+    {preview && <>
+      <strong>{preview.plan.added} new · {preview.plan.skipped} already saved · {preview.unsupported} unsupported</strong>
+      <p>Existing titles and tags stay unchanged. Importing clears shelf undo.</p>
+      <ol>{preview.plan.bookmarks.map(b => <li key={b.url}><div className="grow"><strong>{b.title}</strong><small>{b.url}</small></div></li>)}</ol>
+    </>}
+    {error && <p role="alert">{error}</p>}
+    <footer><button disabled={busy} onClick={close}>Cancel</button>
+      <button className="primary" disabled={busy || (preview && !preview.plan.added)} onClick={sync}>
+        {busy ? 'Working…' : preview ? 'Import new links' : 'Preview Chrome bookmarks'}</button></footer>
   </Dialog>;
 }

@@ -12,7 +12,7 @@ const labels = {
   refine: ['Only show these results with a filter.', 'Exclude these from the list.', 'Refine my search.'],
   unsupported: ['Delete these items.', 'Sync or move browser bookmarks.', 'Summarize the contents of articles.'],
   help: ['Hello, hi.', 'What can you do? How can I use this assistant?'],
-  directory: ['Search the public directory for agentic website conformance.'],
+  directory: ['Search the public directory for agentic website conformance.', 'Find research agents', 'Discover travel agents'],
 };
 
 let loading;
@@ -110,7 +110,7 @@ function decode(messages, tools, scores) {
   const last = messages.at(-1);
   const reply = content => ({ content });
   if (has('mcp_search_directory')) {
-    if (prompt !== 'conformance' || scores.directory <= 0) return reply('Directory request outside the approved topic.');
+    if (!['conformance', 'research', 'travel'].includes(prompt) || scores.directory <= 0) return reply('Directory request outside the approved topic.');
     if (last.role === 'user') return tool('mcp_search_directory', { query: prompt });
     const count = parse(last.content)?.count;
     return reply(Number.isInteger(count) && count >= 0 ? 'Directory matches: ' + count : 'The directory search failed.');

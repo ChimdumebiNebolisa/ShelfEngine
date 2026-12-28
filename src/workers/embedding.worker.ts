@@ -2,6 +2,11 @@ import { pipeline, env, type FeatureExtractionPipeline } from '@huggingface/tran
 import { MODEL_NAME, MODEL_REVISION } from '../embeddings/model';
 
 env.allowLocalModels = false;
+if (location.protocol === 'chrome-extension:') {
+  // MV3 loads code only from this package. The pinned model files are data.
+  env.backends.onnx.wasm!.wasmPaths = location.origin + '/ort/';
+  env.backends.onnx.wasm!.numThreads = 1;
+}
 
 let embedder: FeatureExtractionPipeline | undefined;
 

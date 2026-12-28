@@ -3,7 +3,7 @@ import { invalidateMiniIndex } from '../search/miniIndex';
 import { parseShelf } from '../shelves/portable';
 import { buildBookmarksHtml } from './exportBookmarks';
 import { getDomain, isSafeUrl } from './normalizeUrl';
-import { parseBookmarksHtml } from './parseBookmarksHtml';
+import { parseBookmarksHtml, type ParsedBookmark } from './parseBookmarksHtml';
 
 export type ImportMode = 'merge' | 'replace';
 
@@ -43,7 +43,7 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
   if (text.length > 16 * 1024 * 1024) throw new Error('Choose a file smaller than 16 MB.');
   const shelf = text.trimStart().startsWith('{') ? parseShelf(text.trimStart()) : undefined;
   if (shelf && mode !== 'merge') throw new Error('Use Merge to import a shelf.');
-  const rows = shelf
+  const rows: ParsedBookmark[] = shelf
     ? shelf.links.map(link => ({ ...link, folderPath: '', addDate: null }))
     : parseBookmarksHtml(text);
   const [current, shelves, revision] = await db.transaction('r', db.bookmarks, db.shelves, db.state,
@@ -63,7 +63,8 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
     const duplicate = seen.get(row.url);
     const old = duplicate ?? existing.get(row.url);
     const conflict = old && (row.title !== old.title ||
-      (!shelf && (row.folderPath !== old.folderPath || row.addDate !== old.addDate)));
+      (!shelf && (row.folderPath !== old.folderPath || row.addDate !== old.addDate ||
+        (row.tags != null && row.tags !== old.tags))));
     if (conflict) preview.conflicts++;
     if (old && (duplicate || mode === 'merge' || !conflict)) {
       seen.set(row.url, old);
@@ -71,6 +72,7 @@ export async function previewImport(text: string, mode: ImportMode = 'merge'): P
       continue;
     }
     const item: Bookmark = {
+      ...(old?.tags ? { tags: old.tags } : {}),
       ...row, domain: getDomain(row.url), createdAt: old?.createdAt ?? createdAt,
       ...(old ? { id: old.id } : {}),
     };

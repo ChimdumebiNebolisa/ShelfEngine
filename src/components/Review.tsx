@@ -20,10 +20,16 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
   const { name, purpose, bookmarkIds: ids, shelfId, source } = draft;
   const original = shelves.find(s => s.id === shelfId);
   const removed = original?.bookmarkIds.filter(id => !ids.includes(id)) ?? [];
+  const [initialPurpose] = useState(purpose);
+  const [customPurpose, customize] = useState(false);
+  function reorder(bookmarkIds: number[]) {
+    const automatic = !customPurpose && initialPurpose.startsWith('Reading order · ');
+    change({ ...draft, bookmarkIds, purpose: automatic ? '' : purpose });
+  }
   function move(from: number, to: number) {
     const bookmarkIds = ids.slice();
     bookmarkIds.splice(to, 0, ...bookmarkIds.splice(from, 1));
-    change({ ...draft, bookmarkIds });
+    reorder(bookmarkIds);
   }
   return <Dialog title={original ? 'Review changes' : 'Review new shelf'} close={cancel}>
     <p>{source === 'agent' ? 'Agent suggestion' : 'Your selection'} · {ids.length} {ids.length === 1 ? 'link' : 'links'} in order. Original bookmarks stay in place.</p>
@@ -32,14 +38,15 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
       {!locked && !original && !!shelves.length && <label>Destination
         <select value="" onChange={e => {
           const target = shelves.find(s => s.id === e.target.value);
-          if (target) change({ ...draft, shelfId: target.id, name: target.name, purpose: target.purpose,
+          if (target) change({ ...draft, shelfId: target.id, name: target.name,
+            purpose: target.purpose.startsWith('Reading order · ') ? '' : target.purpose,
             bookmarkIds: [...new Set([...target.bookmarkIds, ...ids])] });
         }}>
           <option value="">New shelf</option>{shelves.map(s => <option key={s.id} value={s.id}>Add to {s.name}</option>)}
         </select>
       </label>}
       <label>Shelf name<input value={name} maxLength={100} placeholder="Give this shelf a name" onChange={e => change({ ...draft, name: e.target.value })} /></label>
-      <label>Purpose<input value={purpose} maxLength={500} placeholder="What will you use it for?" onChange={e => change({ ...draft, purpose: e.target.value })} /></label>
+      <label>Purpose<input value={purpose} maxLength={500} placeholder="What will you use it for?" onChange={e => { customize(true); change({ ...draft, purpose: e.target.value }); }} /></label>
     </fieldset>
     <ol className="review">
       {ids.map((id, i) => {
@@ -54,7 +61,7 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
           {!locked && <div className="group">
             <button aria-label={'Move up ' + link?.title} disabled={busy || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></button>
             <button aria-label={'Move down ' + link?.title} disabled={busy || i === ids.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></button>
-            <button aria-label={'Remove ' + link?.title} disabled={busy} onClick={() => change({ ...draft, bookmarkIds: ids.filter(v => v !== id) })}><X /></button>
+            <button aria-label={'Remove ' + link?.title} disabled={busy} onClick={() => reorder(ids.filter(v => v !== id))}><X /></button>
           </div>}
         </li>;
       })}

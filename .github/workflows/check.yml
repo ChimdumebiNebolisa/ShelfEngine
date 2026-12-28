@@ -17,6 +17,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
       - run: npx playwright install --with-deps chromium
+      - run: npm run test:extension
       - name: Browser regressions
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 &

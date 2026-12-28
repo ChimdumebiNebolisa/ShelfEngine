@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import Duplicates from './components/Duplicates';
+import ReadingList, { Evidence } from './components/ReadingList';
+import { duplicateGroups, usable } from './research';
 import { BookMarked, Download, Globe, LibraryBig, LockKeyhole, Menu, Pencil, Undo2, Upload, X } from 'lucide-react';
-import { isSample } from './db';
+import { inExtension, isSample } from './db';
 import { exportShelf } from './shelves';
 import { useWorkspace } from './useWorkspace';
-import { ImportDialog, IndexDialog } from './components/LibraryTools';
+import { ChromeDialog, ImportDialog, IndexDialog } from './components/LibraryTools';
 import { ExportDialog, Review } from './components/Review';
 import { Filters, Results } from './components/Results';
 import PeerDialog from './components/PeerDialog';
@@ -18,6 +21,7 @@ const tasks = [
 export default function App() {
   const w = useWorkspace();
   const { library, ready, shelf, selected, history, agent, proposal } = w;
+  const groups = useMemo(() => duplicateGroups(library.books), [library.books]);
   const [text, write] = useState('');
   const [modal, show] = useState(!isSample && location.pathname === '/import' ? 'import' : '');
   const [data, setData] = useState<{ json: string; html: string }>();
@@ -29,8 +33,10 @@ export default function App() {
     const bookmark = w.byId.get(id);
     return bookmark ? [{ bookmark, whyMatched: '' }] : [];
   }) : w.rows ?? library.books.map(bookmark => ({ bookmark, whyMatched: '' }));
+  const reading = (selected.length ? selected.flatMap(id => w.byId.get(id) ?? []) : rows.map(r => r.bookmark)).filter(usable);
+  const selectedOutside = selected.length > 0 && reading.some(b => !rows.some(r => r.bookmark.id === b.id));
   function submit(message: string) {
-    if (!ready || w.busy) return;
+    if (!ready || (w.busy && agent)) return;
     write(agent ? '' : message);
     void w.run(message);
   }
@@ -41,13 +47,15 @@ export default function App() {
   }
   const nav = <>
     <div className="brand"><LibraryBig />ShelfEngine</div>
-    <div className="scope">
+    {inExtension ? <p className="scope">Private extension library</p> : <div className="scope">
       <a className={isSample ? 'here' : ''} href="/">Sample library</a>
       <a className={isSample ? '' : 'here'} href="/?library=private">My library</a>
-    </div>
+    </div>}
     <button className={!shelf ? 'here' : ''} onClick={() => navigate()}>All bookmarks <span>{library.books.length}</span></button>
+    {inExtension && <button onClick={() => show('chrome')}>Sync from Chrome</button>}
     {isSample ? <a href="/import?library=private"><Upload />Import my links</a> :
       <button onClick={() => show('import')}><Upload />Import & backup</button>}
+    <button disabled={!ready || w.busy} onClick={() => show('duplicates')}>Possible duplicates <span>{groups.length}</span></button>
     <h2>Shelves</h2>
     {library.shelves.map(s => <button className={shelf?.id === s.id ? 'here' : ''} key={s.id} onClick={() => navigate(s.id)}>
       <BookMarked /><b>{s.name}</b><span>{s.bookmarkIds.length}</span>
@@ -77,11 +85,11 @@ export default function App() {
             <button className="outline" onClick={preview}><Download />Export</button>
             {library.undo === shelf.id && <button onClick={() => show('undo')}><Undo2 />Undo last change</button>}
           </div>
+          <Evidence books={rows.map(r => r.bookmark).filter(usable)} />
           {rows.length !== shelf.bookmarkIds.length && <p role="alert">Some links are unavailable. Edit the shelf to remove them.</p>}
         </> : <>
           <h1>{isSample ? 'Sample library' : 'My bookmarks'}</h1>
-          {!isSample && !!library.books.length && <p className="caption">Upgrading from V2? Close all older tabs and pause the legacy extension before editing.</p>}
-          {!isSample && <p className="lede">Search titles, folders and domains on this device.</p>}
+          {!isSample && <p className="lede">{inExtension ? 'Saved on this device. Transfer shelves to the web app with a JSON export.' : 'Search titles, folders and domains on this device.'}</p>}
           {isSample && <div className="modes">
             <button aria-pressed={agent} onClick={() => { w.switchMode(true); write(''); }}>Ask agent</button>
             <button aria-pressed={!agent} onClick={() => { w.switchMode(false); write(''); }}>Local search</button>
@@ -89,6 +97,12 @@ export default function App() {
           <form className="composer" onSubmit={e => { e.preventDefault(); submit(text); }}>
             <input aria-label={agent ? 'Ask the sample agent' : 'Search bookmarks'} data-agent-check={agent ? 'input' : undefined}
               placeholder={agent ? (history.length ? 'Refine these results…' : 'Which links do you need?') : 'Title, folder, domain or phrase…'}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && w.busy && !agent && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  submit(text);
+                }
+              }}
               readOnly={agent && w.busy} maxLength={500} value={text} onChange={e => write(e.target.value)} />
             {w.busy ? <button key="stop" type="button" className="outline" onClick={w.cancel}>Stop</button> :
               <button key="submit" type="submit" data-agent-check={agent ? 'send' : undefined} className="primary" disabled={!ready || (agent && !text.trim())}>
@@ -110,9 +124,14 @@ export default function App() {
           </> : <p className="caption">Try a quoted phrase, site:github.com or -tutorial. Search uses saved metadata only.</p>}
         </>}
         <div role="status">{!ready && !w.error ? 'Opening bookmarks…' : w.status}</div>
+        {!!w.activity.length && <details className="activity"><summary>Activity · {w.activity.length} {w.activity.length === 1 ? 'step' : 'steps'}</summary>
+          <ol>{w.activity.map((entry, i) => <li key={i}>{i + 1}. {entry}</li>)}</ol>
+        </details>}
         {w.error && !w.draft && <p role="alert">{w.error}</p>}
         <header className="resultsHead">
           <h2>{shelf ? 'Shelf links' : w.rows ? 'Results' : 'All bookmarks'} <span>{rows.length}</span></h2>
+          {reading.length > 0 && <button className="planLink" disabled={w.busy} onClick={() => show('reading')}>
+            {selected.length ? 'Plan selected links (' + reading.length + ')' : 'Plan a reading list'}</button>}
           {w.rows && <button className="clear" onClick={() => navigate()}><X />Reset</button>}
           {!shelf && !agent && <Filters filters={w.filter} set={next => w.filterBy(next, text)} books={library.books} />}
         </header>
@@ -127,22 +146,30 @@ export default function App() {
         {ready && !rows.length && !w.busy && <section className="empty">
           <h2>{library.books.length ? 'No matching links' : 'Your library is empty'}</h2>
           {library.books.length ? <p>Try fewer words or reset the filters.</p> :
-            !isSample && <button className="primary" onClick={() => show('import')}>Import bookmarks</button>}
+            !isSample && <button className="primary" onClick={() => show(inExtension ? 'chrome' : 'import')}>{inExtension ? 'Preview Chrome bookmarks' : 'Import bookmarks'}</button>}
         </section>}
-        <Results rows={rows} selected={selected} toggle={w.toggle} review={ids => proposal ? w.setDraft({ ...proposal, bookmarkIds: ids }) : w.review(ids)} browsing={!w.query || !!shelf} />
+        <Results ordered={!!shelf} rows={rows} selected={selected} toggle={w.toggle} review={ids => proposal ? w.setDraft({ ...proposal, bookmarkIds: ids }) : w.review(ids)} browsing={!w.query || !!shelf} />
       </div>
     </main>
     {modal === 'menu' && <Dialog title="Workspace" close={close}><nav className="drawer">{nav}</nav></Dialog>}
+    {modal === 'duplicates' && <Duplicates groups={groups} close={close} review={ids => {
+      close(); w.review(ids); w.record('Compared possible duplicates. Originals stay in place.');
+    }} />}
+    {modal === 'reading' && <ReadingList books={reading} topic={selectedOutside ? '' : shelf ? shelf.name + ' · reading list' : proposal?.name || w.query}
+      revision={library.revision} close={close} review={(draft, steps) => {
+        close(); w.setDraft(draft); steps.forEach(w.record);
+      }} />}
     {modal === 'index' && <IndexDialog progress={progress} refresh={w.refresh} close={close} />}
+    {modal === 'chrome' && inExtension && <ChromeDialog close={close} refresh={async () => { await w.refresh(); navigate(); }} />}
     {modal === 'import' && !isSample && <ImportDialog close={close} refresh={async () => { await w.refresh(); navigate(); }} />}
     {modal === 'undo' && shelf && <Dialog title="Undo last change?" close={close}>
       <p>Restore the state before the last change to “{shelf.name}”. If this was a new shelf, it will disappear. Bookmarks stay in your library.</p>
       <footer><button onClick={close}>Cancel</button><button className="primary" onClick={() => { close(); void w.undo(); }}>Undo change</button></footer>
     </Dialog>}
-    {modal === 'peer' && isSample && <PeerDialog close={close} revision={library.revision} review={async (id, baseRevision) => {
+    {modal === 'peer' && isSample && <PeerDialog close={close} record={w.record} revision={library.revision} review={async (id, baseRevision) => {
       await w.refresh();
       const bookmarkIds = [...new Set([...selected, id])];
-      w.setDraft({ name: 'Agent Atlas references', purpose: 'Public conformance tools', source: 'manual',
+      w.setDraft({ name: 'Agent Atlas references', purpose: 'Selected public agents', source: 'manual',
         ...proposal, bookmarkIds, baseRevision });
       close();
     }} />}

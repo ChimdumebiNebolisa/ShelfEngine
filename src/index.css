@@ -169,6 +169,32 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #eef0eb; paddi
   .actions, footer { gap: 4px; }
   .selection { font-size: .86rem; gap: 3px; }
 }
+.activity { margin: 16px 0 0; font-size: .9rem; }
+.activity li { padding: 6px 4px; overflow-wrap: anywhere; }
+.planLink { color: var(--green); padding: 5px; text-decoration: underline; text-underline-offset: 4px; }
+.evidence { margin: 16px 0 10px; border-left: 2px solid #b7522e; padding: 2px 0 2px 12px; font-size: .91rem; overflow-wrap: anywhere; }
+.evidence p { margin: 3px 0; }
+.evidence span { margin-right: 10px; color: var(--muted); }
+.evidence button { display: inline-flex; padding: 0 4px; min-width: 27px; min-height: 26px; color: var(--green); font-variant-numeric: tabular-nums; font-weight: 650; }
+.evidence button:hover { text-decoration: underline; }
+.nano { padding: 10px 12px; background: #eaf0e8; }
+.nano .outline { margin-top: 10px; }
+.reading a { font-weight: 600; font-size: .95rem; }
+.stage { color: #803819; margin: 0; font-weight: 600; }
+.refine { display: flex; background: white; border: 1px solid #919d94; margin: 14px 0 10px; }
+.refine input { flex: 1; min-width: 0; border: 0; padding: 0 10px; }
+.refine button, .trail button { color: var(--green); }
+.trail { margin-bottom: 12px; }
+.trail button { padding: 0; text-decoration: underline; }
+.duplicates { border-top: 1px solid var(--line); padding-top: 10px; }
+.duplicates legend { padding-right: 8px; }
+.duplicates input { flex-shrink: 0; }
+@media (max-width: 580px) {
+  .resultsHead { gap: 5px; }
+  .resultsHead button { font-size: .86rem; padding-inline: 4px; }
+  .resultsHead h2 { font-size: 1rem; }
+  .refine input { font-size: 16px; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

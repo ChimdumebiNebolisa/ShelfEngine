@@ -7,10 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "build:extension": "tsc -p extension",
+    "build:extension": "tsc -p extension && node extension/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests",
     "e2e": "playwright test",
+    "test:extension": "playwright test --config extension/playwright.config.ts",
     "check": "npm run typecheck && npm test && npm run build && npm run build:extension",
     "evaluate:retrieval": "node evaluation/retrieval.mjs v3"
   },

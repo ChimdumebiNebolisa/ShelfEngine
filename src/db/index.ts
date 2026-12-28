@@ -6,6 +6,7 @@ export interface Bookmark {
   title: string;
   domain: string;
   folderPath: string;
+  tags?: string;
   addDate: number | null;
   createdAt: number;
 }
@@ -66,7 +67,8 @@ export class ShelfDb extends Dexie {
   }
 }
 
-export const isSample = new URLSearchParams(globalThis.location?.search).get('library') !== 'private';
+export const inExtension = globalThis.location?.protocol === 'chrome-extension:';
+export const isSample = !inExtension && new URLSearchParams(globalThis.location?.search).get('library') !== 'private';
 export const db = new ShelfDb(isSample);
 
 export async function libraryRevision(): Promise<number> {

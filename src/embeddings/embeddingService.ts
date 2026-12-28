@@ -6,7 +6,7 @@ const BATCH_SIZE = 16;
 const UNAVAILABLE = 'Local model unavailable. Check your connection and retry. Text search still works.';
 
 export function embeddingText(b: Bookmark): string {
-  return [b.title, b.domain, b.folderPath].filter(Boolean).join(' | ');
+  return [b.title, b.domain, b.folderPath, b.tags].filter(Boolean).join(' | ');
 }
 
 export type IndexingProgress = {

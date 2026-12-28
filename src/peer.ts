@@ -3,8 +3,9 @@ import { isSample } from './db';
 
 export const atlas = 'https://agent-atlas-phi.vercel.app';
 const endpoint = atlas + '/api/mcp';
-export const payload = { query: 'conformance' } as const;
-export interface Reference { title: string; url: string; network: string }
+export const topics = ['conformance', 'research', 'travel'] as const;
+export type Topic = typeof topics[number];
+export interface Reference { title: string; url: string; network: string; offering: string; warnings: boolean }
 
 function reject(): never { throw new Error('Agent Atlas did not return a supported public network or result.'); }
 
@@ -15,11 +16,14 @@ export function parseDirectory(raw: string): Reference[] {
     const match = /^\d+\. ([^\n]{1,180})\r?\n +Site: (https:\/\/\S+)\s+Network URL: (https:\/\/\S+)\s+Offers: /.exec(block);
     if (!match || !/^ +Atlas check: conformant(?:-with-warnings)?, score \d+\/100, trust clean\s*$/m.test(block)) continue;
     const [, title, site, network] = match;
+    const offering = /^ +Offers: (.{1,500})$/m.exec(block)?.[1]?.trim();
+    if (!offering) continue;
     try {
       const url = new URL(site);
       if ([url, new URL(network)].some(u => u.origin !== url.origin || u.protocol !== 'https:' ||
         u.username || u.password || u.search || u.hash || u.port || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(u.hostname))) continue;
-      if (!items.some(i => i.url === url.href)) items.push({ title: title.trim(), url: url.href, network });
+      if (!items.some(i => i.url === url.href)) items.push({ title: title.trim(), url: url.href,
+        network, offering, warnings: block.includes('Atlas check: conformant-with-warnings') });
     } catch { continue; }
   }
   if (!items.length) reject();
@@ -66,8 +70,9 @@ export function checkPeer(manifest: any, graph: any) {
       tools: [{ url: endpoint, tools: ['search_directory'] }] }], max_steps: 2 };
 }
 
-export async function findAgents(approved: boolean, cancel: AbortSignal): Promise<Reference[]> {
-  if (!approved || !isSample) throw new Error('Permission required.');
+export async function findAgents(approved: boolean, cancel: AbortSignal, query: Topic = 'conformance'): Promise<Reference[]> {
+  if (!approved || !isSample || !topics.includes(query)) throw new Error('Permission required.');
+  const payload = { query };
   const signal = AbortSignal.any([cancel, AbortSignal.timeout(45000)]);
   const engine = await loadEngine(signal);
   if (!engine.top.manifest.allowed_peers.includes(atlas)) reject();

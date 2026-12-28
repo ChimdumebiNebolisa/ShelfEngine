@@ -16,7 +16,7 @@ export interface SearchFilters {
 
 export type WhyMatchedReason =
   | { type: 'semantic' }
-  | { type: 'keyword'; field: 'title' | 'folder' | 'site' | 'URL'; terms: string[] }
+  | { type: 'keyword'; field: 'title' | 'folder' | 'site' | 'URL' | 'tag'; terms: string[] }
   | { type: 'phrase'; phrase: string };
 
 export type MatchTier = 'strong' | 'related';
@@ -56,7 +56,7 @@ function predicate(parsed: ParsedQuery, ui: SearchFilters) {
     if (parsed.folder && b.folderPath.toLowerCase() !== parsed.folder) return false;
     if (days && (b.addDate == null || b.addDate < now - days * 86400 || b.addDate > now)) return false;
     if (!excluded.length && !groups.length && !parsed.phrases.length) return true;
-    const fields = [b.title, b.domain, b.folderPath, b.url];
+    const fields = [b.title, b.domain, b.folderPath, b.url, b.tags ?? ''];
     const matches = (re: RegExp) => fields.some(field => re.test(field));
     if (excluded.some(matches)) return false;
     if (groups.length) return groups.some(group => group.every(matches));
@@ -64,7 +64,7 @@ function predicate(parsed: ParsedQuery, ui: SearchFilters) {
   };
 }
 
-const labels = { title: 'title', folderPath: 'folder', domain: 'site', url: 'URL' } as const;
+const labels = { title: 'title', tags: 'tag', folderPath: 'folder', domain: 'site', url: 'URL' } as const;
 
 // MiniSearch reports actual matching terms (including prefix and spelling expansions).
 function explain(bookmark: Bookmark, match: Record<string, string[]>, score: number): SearchResult {
@@ -147,7 +147,7 @@ export async function search(
         results.set(bookmarkId, {
           bookmark: byId.get(bookmarkId)!, score: 0.52 * similarity,
           reasons: [{ type: 'semantic' }], matchTier: 'related',
-          whyMatched: 'Related by meaning · title, site and folder only',
+          whyMatched: 'Related by meaning · saved metadata',
         });
       }
     }

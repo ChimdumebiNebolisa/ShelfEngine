@@ -14,6 +14,9 @@ function sampleApi(server: ViteDevServer | PreviewServer) {
 }
 
 export default defineConfig({
+  // Keep the worker's first opt-in and extension builds from reloading an open library in development.
+  optimizeDeps: { include: ['@huggingface/transformers'] },
+  server: { watch: { ignored: ['**/dist-extension/**'] } },
   plugins: [
     react(),
     { name: 'sample-api', configureServer: sampleApi, configurePreviewServer: sampleApi },

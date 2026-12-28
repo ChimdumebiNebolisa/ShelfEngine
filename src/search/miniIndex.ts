@@ -8,11 +8,12 @@ export const MINI_SEARCH_OPTIONS = {
     title: 2,
     domain: 1.5,
     folderPath: 1,
+    tags: 1.6,
     url: 0.8,
   },
 } as const;
 
-const fields = ['title', 'domain', 'folderPath', 'url'] as const;
+const fields = ['title', 'domain', 'folderPath', 'url', 'tags'] as const;
 let cachedIndex: MiniSearch<Bookmark> | null = null;
 let indexed: Bookmark[] = [];
 

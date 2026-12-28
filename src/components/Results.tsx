@@ -27,11 +27,13 @@ export function Filters({ filters, set, books }: {
   </>;
 }
 
-export function Results({ rows, selected, toggle, review, browsing }: {
+export function Results({ rows, selected, toggle, review, browsing, ordered }: {
+  ordered?: boolean;
   rows: Pick<SearchResult, 'bookmark' | 'whyMatched'>[];
   selected: number[]; toggle: (id: number) => void; review: (ids: number[]) => void; browsing: boolean;
 }) {
-  const [limit, setLimit] = useState(40);
+  const [pageSize, setLimit] = useState(40);
+  const limit = ordered ? rows.length : pageSize;
   return <>
     <ul className="bookmarks">
       {rows.slice(0, limit).map(({ bookmark: b, whyMatched }) => {
@@ -42,7 +44,7 @@ export function Results({ rows, selected, toggle, review, browsing }: {
             onChange={() => toggle(b.id!)} /></label>
           <div className="grow">
             {valid ? <a className="title" href={b.url} target="_blank" rel="noreferrer">{b.title}<ArrowUpRight /></a> : <strong>Unavailable link · {b.title}</strong>}
-            <small>{b.domain}</small>
+            <small>{b.domain}{b.tags && ' · ' + b.tags}</small>
             {!browsing && whyMatched && <small className="reason">{whyMatched}</small>}
           </div>
           <small className="folder">{b.folderPath || 'Unfiled'}</small>
