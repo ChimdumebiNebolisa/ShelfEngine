@@ -311,10 +311,15 @@ test('duplicate edit, local suggestions and deliberate keyboard opening in nativ
     await expect(edit.getByRole('link')).toBeFocused();
     expect(run.network).toEqual([]);
     await context.route('https://example.test:8443/watch*', route => route.fulfill({ contentType:'text/html', body:'Synthetic landing page' }));
-    const opened = context.waitForEvent('page');
-    await edit.keyboard.press('Enter');
-    const page = await opened;
+    // Chromium can retire the action popup between Enter keydown and keyup.
+    // Verify the new tab itself and release Enter in its active destination.
+    const [page] = await Promise.all([
+      context.waitForEvent('page', { timeout: 15000 }),
+      edit.keyboard.down('Enter'),
+    ]);
+    await page.keyboard.up('Enter');
     await expect(page).toHaveURL(targetUrl);
+    await expect(page.locator('body')).toHaveText('Synthetic landing page');
     await checkQuiet(run);
   } finally { await run.context.close(); }
 });
