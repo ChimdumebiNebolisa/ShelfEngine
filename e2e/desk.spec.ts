@@ -46,6 +46,7 @@ test('review is a persistent draft, discarding requires confirmation and reopeni
   await page.getByLabel('Reading goal').fill('Accessibility lab');
   await button(page,'Review reading list').click();
   await page.getByLabel('Shelf name').fill('Keyboard workshop');
+  await page.getByLabel('Purpose').fill('Prepare the lab');
   await page.getByRole('button',{name:/Move down/}).first().click();
   const titles=await page.locator('.review a').allTextContents();
   await page.reload();
@@ -56,8 +57,11 @@ test('review is a persistent draft, discarding requires confirmation and reopeni
   await expect(page.locator('.review a')).toHaveText(titles);
   await button(page,'Back to plan').click();
   await expect(page.locator('.reading a')).toHaveText(titles);
+  await page.reload();
+  await expect(page.locator('.reading a')).toHaveText(titles);
   await button(page,'Review reading list').click();
   await expect(page.getByLabel('Shelf name')).toHaveValue('Keyboard workshop');
+  await expect(page.getByLabel('Purpose')).toHaveValue('Prepare the lab');
   await button(page,'Cancel').click();
   await button(page,'Discard draft').click();
   await expect(page.locator('.shelves b')).toHaveCount(0);
@@ -140,4 +144,53 @@ test('the new tab menu, overflow and drawer fit at all target widths',async({pag
       await page.keyboard.press('Escape');
     }
   }
+});
+
+test('keyboard selection keeps focus and a narrow window never covers the active review', async ({page}) => {
+  await page.goto('/');
+  await search(page, 'accessibility');
+  const first = page.getByRole('checkbox').first();
+  await first.press('Space');
+  await expect(first).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox').nth(1)).toBeFocused();
+  await page.keyboard.press('Space');
+  await button(page, 'Add to shelf').click();
+  await page.getByLabel('Shelf name').fill('Test workshop');
+  for (const width of [1100, 1101, 390]) {
+    await page.setViewportSize({width, height: 844});
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(page.getByLabel('Shelf name')).toHaveValue('Test workshop');
+  }
+  await button(page, 'Create shelf').click();
+  await expect(page.locator('h1')).toHaveText('Test workshop');
+  await expect(page.locator('.bookmarks a')).toHaveCount(2);
+});
+
+test('a competing shelf save leaves the review recoverable and requires a fresh approval', async ({page}) => {
+  await page.goto('/');
+  await button(page, 'Plan a reading list').click();
+  await button(page, 'Review reading list').click();
+  await page.getByLabel('Shelf name').fill('Unfinished draft');
+  await page.getByLabel('Purpose').fill('Workshop notes');
+  const links = await page.locator('.review a').allTextContents();
+  await tab(page, 'All bookmarks').click();
+  await page.getByRole('checkbox').first().check();
+  await button(page, 'Add to shelf').click();
+  await page.getByLabel('Shelf name').fill('Other shelf');
+  await button(page, 'Create shelf').click();
+  await expect(page.locator('h1')).toHaveText('Other shelf');
+  await tab(page, 'Reading list Unsaved draft').click();
+  await expect(page.getByRole('alert')).toBeInViewport();
+  await page.reload();
+  await expect(page.getByLabel('Shelf name')).toHaveValue('Unfinished draft');
+  await expect(page.getByLabel('Purpose')).toHaveValue('Workshop notes');
+  await expect(page.locator('.review a')).toHaveText(links);
+  await expect(button(page, 'Create shelf')).toHaveCount(0);
+  await button(page, 'Review current links').click();
+  await expect(page.locator('.shelves b')).toHaveCount(1);
+  await button(page, 'Create shelf').click();
+  await expect(page.locator('h1')).toHaveText('Unfinished draft');
+  await expect(page.locator('.bookmarks a')).toHaveText(links);
 });

@@ -12,6 +12,7 @@ export type Plan = {
 export type Tab = {
   id: string; kind: Kind; shelfId?: string; parent?: string; agent: boolean;
   text: string; query: string; filter: SearchFilters; sort?: 'title' | 'original';
+  restoreSearch?: boolean;
   rows?: { id: number; why: string }[]; selected: number[]; scroll: number; limit: number;
   history: { message: string; reply: string }[]; activity: string[]; proposal?: ShelfDraft;
   draft?: ShelfDraft; plan?: Plan; planning?: boolean; sheet?: boolean; launch?: string; topic?: string;
@@ -21,6 +22,7 @@ export type Desk = { tabs: Tab[]; current: string };
 export const scope = inExtension ? 'extension' : isSample ? 'sample' : 'private';
 export const sessionKey = 'shelfengine:tabs:v1:' + scope;
 const max = 12;
+const savedResultLimit = 5000;
 const ttl = 7 * 86400000;
 
 export function tab(kind: Kind, revision: number, init: Partial<Tab> = {}): Tab {
@@ -47,10 +49,11 @@ export function encode(desk: Desk, stamp: string) {
     id: t.id, kind: t.kind, shelfId: t.shelfId, revision: t.revision, parent: t.parent,
     scroll: t.scroll, limit: t.limit, selected: t.selected, agent: t.agent, sort: t.sort,
     query: t.agent ? '' : t.query, filter: t.agent ? {} : t.filter,
-    rows: t.rows?.slice(0, 5000).map(r => r.id),
+    rows: t.rows && t.rows.length <= savedResultLimit ? t.rows.map(r => r.id) : undefined,
+    restoreSearch: !t.agent && (t.restoreSearch || (t.rows?.length ?? 0) > savedResultLimit),
     evidence: t.rows?.slice(0, 100).map(r => r.why.slice(0, 180)),
     draft: t.kind === 'review' ? t.draft : undefined,
-    plan: t.plan && { ...t.plan, notes: [], resume: undefined }, planning: t.planning, sheet: t.sheet,
+    plan: t.plan && { ...t.plan, notes: [] }, planning: t.planning, sheet: t.sheet,
   }));
   return JSON.stringify({ v: 1, scope, stamp, at: Date.now(), current: desk.current, tabs });
 }
@@ -58,6 +61,19 @@ function string(x: unknown, n: number): x is string { return typeof x === 'strin
 function validIds(ids: unknown, books: Set<number>, bound = 100): ids is number[] {
   return Array.isArray(ids) && ids.length <= bound && ids.every(id => books.has(id)) && new Set(ids).size === ids.length;
 }
+function readDraft(d: ShelfDraft | undefined, revision: number, books: Set<number>, shelves: Shelf[]): ShelfDraft | undefined {
+  if (!d || !string(d.name, 100) || !string(d.purpose, 500) || !['agent','manual'].includes(d.source) ||
+      !Number.isSafeInteger(d.baseRevision) || d.baseRevision < 0 || d.baseRevision > revision ||
+      !Array.isArray(d.bookmarkIds) || d.bookmarkIds.length > 100 || new Set(d.bookmarkIds).size !== d.bookmarkIds.length ||
+      d.bookmarkIds.some(id => !Number.isSafeInteger(id) || id <= 0) ||
+      (d.shelfId !== undefined && !string(d.shelfId, 100))) return;
+  // Missing references are visible in stale reviews, which cannot be saved until rechecked.
+  if (d.baseRevision === revision && (d.bookmarkIds.some(id => !books.has(id)) ||
+      (d.shelfId !== undefined && !shelves.some(s => s.id === d.shelfId)))) return;
+  const { name, purpose, baseRevision, bookmarkIds, source, shelfId } = d;
+  return { name, purpose, baseRevision, bookmarkIds, source, shelfId };
+}
+
 export function restore(raw: string | null, revision: number, books: Set<number>, shelves: Shelf[]): Desk {
   if (!raw || raw.length > 2e6) return fresh(revision);
   try {
@@ -74,11 +90,8 @@ export function restore(raw: string | null, revision: number, books: Set<number>
       if (r.kind === 'shelf') t.shelfId = r.shelfId;
       if (string(r.parent, 36)) t.parent = r.parent;
       if (r.kind === 'review') {
-        const d = r.draft;
-        if (!d || !string(d.name, 100) || !string(d.purpose, 500) || !validIds(d.bookmarkIds, books) ||
-          d.baseRevision !== revision || !['agent','manual'].includes(d.source) ||
-          (d.shelfId !== undefined && !shelves.some(s => s.id === d.shelfId))) continue;
-        t.draft = { name: d.name, purpose: d.purpose, baseRevision: revision, bookmarkIds: d.bookmarkIds, source: d.source, shelfId: d.shelfId };
+        t.draft = readDraft(r.draft, revision, books, shelves);
+        if (!t.draft) continue;
         t.activity.push('Restored draft. Review this list again before saving.');
       }
       if (!t.agent && string(r.query, 500)) t.text = t.query = r.query;
@@ -87,7 +100,12 @@ export function restore(raw: string | null, revision: number, books: Set<number>
         if (Number.isFinite(r.scroll)) t.scroll = Math.max(0, Math.min(r.scroll, 1e6));
         if (Number.isInteger(r.limit)) t.limit = Math.max(40, Math.min(r.limit, books.size));
         if (validIds(r.selected, books)) t.selected = r.selected;
-        if (validIds(r.rows, books, 5000)) t.rows = r.rows.map((id: number, i: number) => ({
+        // Older sessions did not mark cached results truncated at the limit.
+        if (!t.agent && (t.kind === 'library' || t.kind === 'search') && string(r.query, 500) &&
+            (r.restoreSearch === true || (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
+          t.restoreSearch = true;
+          t.rows = [];
+        } else if (validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({
           id, why: Array.isArray(r.evidence) && string(r.evidence[i], 180) ? r.evidence[i] : '',
         }));
         if (!t.agent && r.filter) {
@@ -98,7 +116,8 @@ export function restore(raw: string | null, revision: number, books: Set<number>
         const p = r.plan;
         if (p && validIds(p.ids, books, 12) && p.ids.length && string(p.goal, 100) &&
             Array.isArray(p.stages) && p.stages.length === p.ids.length && p.stages.every((s: Stage) => roles.includes(s))) {
-          t.plan = { ids: p.ids, goal: p.goal, stages: p.stages, nano: false, notes: [] };
+          const resume = readDraft(p.resume, revision, books, shelves);
+          t.plan = { ids: p.ids, goal: p.goal, stages: p.stages, nano: false, notes: [], resume };
           t.planning = r.planning === true;
           t.sheet = r.sheet === true;
         }

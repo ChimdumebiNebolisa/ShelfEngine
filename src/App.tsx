@@ -95,19 +95,15 @@ function Pane({ store, nav, groups, modal, show, imported }: {
   const [sheet, expand] = useState(() => !!t.sheet && matchMedia('(max-width: 1100px)').matches);
   useEffect(() => {
     const compact = matchMedia('(max-width: 1100px)');
-    const adjust = () => { if (t.planning) expand(compact.matches); };
+    const adjust = () => expand(!!t.sheet && compact.matches);
     compact.addEventListener('change', adjust);
     return () => compact.removeEventListener('change', adjust);
-  }, [t.planning]);
-  useLayoutEffect(() => {
-    if (t.planning && !sheet && !w.busy) scroll.current?.querySelector<HTMLInputElement>('.planner input')?.focus();
-  }, [t.planning, sheet, w.busy]);
+  }, [t.sheet]);
   const scroll = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const close = () => show('');
   const write = (text: string) => patch({ text });
   useLayoutEffect(() => {
-    if (scroll.current) scroll.current.scrollTop = t.scroll;
     if (document.activeElement?.getAttribute('role') === 'tab') return;
     if (t.kind === 'search' && !t.rows) input.current?.focus();
     else if (t.kind === 'review') scroll.current?.querySelector<HTMLInputElement>('.reviewFields input')?.focus({preventScroll:true});
@@ -116,6 +112,9 @@ function Pane({ store, nav, groups, modal, show, imported }: {
   useEffect(() => {
     if (!t.scroll && scroll.current) scroll.current.scrollTop = 0;
   }, [t.scroll]);
+  useLayoutEffect(() => {
+    if (!t.restoreSearch && scroll.current) scroll.current.scrollTop = t.scroll;
+  }, [t.restoreSearch]);
   const rows = useMemo(() => {
     const result = shelf ? shelf.bookmarkIds.flatMap(id => {
       const bookmark = byId.get(id);
@@ -131,7 +130,7 @@ function Pane({ store, nav, groups, modal, show, imported }: {
   const selectedOutside = selected.length > 0 && reading.some(b => !rows.some(r => r.bookmark.id === b.id));
   function reset(mode = agent) {
     w.cancel(); w.setError(''); expand(false);
-    patch({ agent: mode, text: '', history: [], rows: undefined, filter: {}, query: '', selected: [], plan: undefined, planning: false,
+    patch({ agent: mode, text: '', history: [], rows: undefined, filter: {}, query: '', selected: [], plan: undefined, planning: false, sheet: false, restoreSearch: false,
       proposal: undefined, activity: [], scroll: 0, limit: 40 });
   }
   function submit() {
@@ -146,7 +145,14 @@ function Pane({ store, nav, groups, modal, show, imported }: {
     try { setData(await exportShelf(shelf.id)); }
     catch (e) { w.setError((e as Error).message); }
   }
+  function focusPlan() {
+    scroll.current?.querySelector<HTMLInputElement>('.planner input')?.focus();
+  }
+  useLayoutEffect(() => {
+    if (t.sheet) focusPlan();
+  }, [t.sheet, sheet]);
   function plan() {
+    if (t.sheet) focusPlan();
     patch({ planning: true, sheet:true });
     if (matchMedia('(max-width: 1100px)').matches) expand(true);
   }
@@ -164,6 +170,7 @@ function Pane({ store, nav, groups, modal, show, imported }: {
       const resume = t.plan?.resume;
       if (resume) {
         draft.name = resume.name;
+        draft.baseRevision = resume.baseRevision;
         draft.shelfId = resume.shelfId;
         draft.source = resume.source;
         if (!resume.purpose.startsWith('Reading order · ')) draft.purpose = resume.purpose;
@@ -180,10 +187,9 @@ function Pane({ store, nav, groups, modal, show, imported }: {
   return <main ref={scroll} tabIndex={-1} onScroll={e => patch({ scroll: e.currentTarget.scrollTop })} aria-label={scope}>
     {(store.problem || nav.notice) && <div className="warning">{store.problem || nav.notice}<button onClick={() => nav.say('')}>Dismiss</button></div>}
     {t.kind === 'review' && t.draft ? <Review draft={t.draft} plan={t.plan} books={byId} shelves={library.shelves} busy={w.saving} locked={false}
-      error={w.error} change={draft => patch({draft})} approve={w.approve} back={() => {
+      revision={library.revision} error={w.error} change={draft => { w.setError(''); patch({draft}); }} approve={w.approve} back={() => {
         const source = nav.desk.tabs.find(v => v.id === t.parent);
         const draft = t.draft!;
-        if (draft.baseRevision !== library.revision) { w.setError('Your library changed. Start a fresh plan.'); return; }
         if (!draft.bookmarkIds.length || draft.bookmarkIds.length > 12) {
           w.setError('The planner needs 1–12 links. Continue editing here or cancel this review.'); return;
         }
@@ -302,7 +308,7 @@ function Pane({ store, nav, groups, modal, show, imported }: {
           leave();
         }}>Discard draft</button></footer>
     </Dialog>}
-    {sheet && planner && <Dialog title="Plan a reading list" close={stopPlan}>{planner}</Dialog>}
+    {sheet && planner && !w.draft && !data && !modal && <Dialog title="Plan a reading list" close={stopPlan}>{planner}</Dialog>}
     {modal === 'duplicates' && <Duplicates groups={groups} close={close} review={ids => {
       close(); w.review(ids); w.record('Compared possible duplicates. Originals stay in place.');
     }} />}
@@ -311,7 +317,7 @@ function Pane({ store, nav, groups, modal, show, imported }: {
       <footer><button onClick={close}>Cancel</button><button className="primary" onClick={() => { close(); void w.undo(); }}>Undo change</button></footer>
     </Dialog>}
     {w.draft && <Review draft={w.draft} books={byId} shelves={library.shelves} busy={w.saving} locked={w.locked}
-      error={w.error} change={w.setDraft} approve={w.approve} cancel={w.decline} />}
+      revision={library.revision} error={w.error} change={draft => { w.setError(''); w.setDraft(draft); }} approve={w.approve} cancel={w.decline} />}
     {data && <ExportDialog data={data} close={() => setData(undefined)} />}
   </main>;
 }

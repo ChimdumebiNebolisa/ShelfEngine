@@ -89,13 +89,7 @@ export function ImportDialog({ close, refresh, sample }: Props & { sample?: () =
     confirm(false);
     backedUp(false);
     void act('Reading file…', async () => {
-      if (next.size > 12 * 1024 * 1024) throw new Error('Choose a file no larger than 12 MB.');
-      if (!/\.(html?|json)$/i.test(next.name)) throw new Error('Choose a browser HTML export or a ShelfEngine shelf JSON file.');
-      const text = await next.text();
-      if (/\.json$/i.test(next.name) && !text.trimStart().startsWith('{')) {
-        throw new Error('Invalid shelf file. Choose a ShelfEngine JSON export.');
-      }
-      setPreview(await previewImport(text, mode));
+      setPreview(await previewImport(next, mode));
     });
   }
   function saveBackup() {
@@ -114,7 +108,7 @@ export function ImportDialog({ close, refresh, sample }: Props & { sample?: () =
         <div>
           <strong>{file ? file.name : 'Choose a file to preview'}</strong>
           <small>{file ? (preview?.shelfName ? 'ShelfEngine shelf' : /\.json$/i.test(file.name) ? 'JSON file' : 'HTML bookmarks export') +
-            ' · ' + Math.ceil(file.size / 1024) + ' KB' : 'Browser bookmarks HTML or ShelfEngine shelf JSON · up to 12 MB'}</small>
+            ' · ' + Math.ceil(file.size / 1024) + ' KB' : 'Browser HTML or shelf JSON up to 12 MB, or a full ShelfEngine HTML backup'}</small>
         </div>
         <input hidden type="file" ref={input} aria-label="Choose bookmarks file" accept=".html,.htm,.json" disabled={!!busy}
           onChange={e => {

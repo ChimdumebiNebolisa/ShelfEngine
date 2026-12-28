@@ -248,3 +248,29 @@ it('rejects unsafe, duplicate, tampered or unsupported JSON, and refuses obvious
   ]) await expect(previewImport(JSON.stringify({ ...file, ...invalid }))).rejects.toThrow();
   expect(await db.shelves.count()).toBe(1);
 });
+
+it('keeps literal slashes distinct from nested folders through replacement and backup', async () => {
+  const one = '<dl><dt><h3>Design/Research</h3><dl><dt><a href="https://one.test/">One</a></dl></dl>';
+  const nested = '<dl><dt><h3>Design</h3><dl><dt><h3>Research</h3><dl><dt><a href="https://two.test/">Two</a></dl></dl></dl>';
+  await commitImport(await previewImport(one + nested));
+  const restored = parseBookmarksHtml(await backupHtml());
+  expect(restored).toEqual(parseBookmarksHtml(one + nested));
+  expect(restored[0].folderSegments).toEqual(['Design/Research']);
+  expect(restored[1].folderSegments).toBeUndefined();
+  const replacement = await previewImport(nested.replace('two.test', 'one.test').replace('Two', 'One') + nested, 'replace');
+  expect(replacement.updated).toBe(1);
+  await commitImport(replacement, true);
+  expect(await backupHtml()).not.toContain('Design/Research');
+});
+
+it('retains imported provenance through rename, HTML export and undo', async () => {
+  const file = {version: 1, name: 'Lab', purpose: 'Read', provenance: 'agent', links: [{title: 'One', url: urls[0]}]};
+  await commitImport(await previewImport(JSON.stringify(file)));
+  const [original] = await db.shelves.toArray();
+  const renamed = await save(draft(original.bookmarkIds, {shelfId: original.id, name: 'Lab/Notes'}));
+  const result = await exportShelf(original.id);
+  expect(JSON.parse(result.json).provenance).toBe('agent');
+  expect(parseBookmarksHtml(result.html)[0].folderSegments).toEqual(['Lab/Notes']);
+  await undoShelf(renamed.revision);
+  expect(JSON.parse((await exportShelf(original.id)).json)).toEqual(file);
+});

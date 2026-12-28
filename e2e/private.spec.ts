@@ -223,3 +223,75 @@ test('small-screen import and shelf review stay on screen and restore focus afte
   await expect(page.getByRole('heading', { name: 'Mobile links' })).toBeVisible();
   await expect(page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).resolves.toBe(true);
 });
+
+test('restores a full HTML backup larger than either import limit in a fresh profile', async ({page, browser}) => {
+  test.setTimeout(180000);
+  const title = 'Notes & café ' + 'x'.repeat(8500);
+  for (const part of [0, 1]) {
+    const content = file(Array.from({length: 1000}, (_, i) =>
+      '<dt><a tags="reading" href="https://example.test/' + part + '/' + i + '">' + title + i + '</a>').join(''));
+    const panel = await choose(page, content);
+    await button(panel, 'Import 1000 links').click();
+    await expect(panel).toHaveCount(0);
+  }
+  await button(page, 'Import & backup').click();
+  const backup = await download(page, 'Back up bookmarks');
+  expect(backup.length).toBeGreaterThan(16 * 1024 * 1024);
+  const other = await browser.newPage();
+  try {
+    await other.goto(page.url());
+    const preview = await choose(other, backup);
+    await button(preview, 'Import 2000 links').click();
+    await expect(preview).toHaveCount(0);
+    await button(other, 'Import & backup').click();
+    const restored = await download(other, 'Back up bookmarks');
+    expect(restored === backup).toBe(true);
+    await imports(other).getByLabel('Choose bookmarks file').setInputFiles({
+      name: 'incomplete.html', mimeType: 'text/html', buffer: Buffer.from(backup.slice(0, -10)),
+    });
+    await expect(imports(other).getByRole('alert')).toContainText('complete ShelfEngine');
+    await expect(imports(other).getByRole('button', {name: /Import \d/})).toHaveCount(0);
+  } finally { await other.close(); }
+});
+
+test('restores every match in large local searches without losing selected links', async ({page}) => {
+  const data = file(Array.from({length: 5001}, (_, i) =>
+    '<dt><a href="https://example.test/' + i + '">Workshop ' + i + '</a>').join(''));
+  const panel = await choose(page, data);
+  await button(panel, 'Import 5001 links').click();
+  const query = page.getByLabel('Search your library');
+  await query.fill('workshop');
+  await query.press('Enter');
+  await expect(page.locator('.count')).toHaveText('5001 matching links');
+  await page.getByRole('checkbox').first().check();
+  const first = await page.locator('.bookmarks a').first().innerText();
+  await page.reload();
+  await expect(query).toHaveValue('workshop');
+  await expect(page.locator('.count')).toHaveText('5001 matching links');
+  await expect(page.locator('.selected a')).toHaveText(first);
+});
+
+test('after replacement a restored review flags missing links before allowing approval', async ({page}) => {
+  await seed(page);
+  await page.getByRole('checkbox', {name: 'Select Testing guide'}).check();
+  await page.getByRole('checkbox', {name: 'Select Testing checklist'}).check();
+  await button(page, 'Plan selected links (2)').click();
+  await button(page, 'Review reading list').click();
+  await page.getByLabel('Shelf name').fill('Recovery');
+  await page.getByLabel('Purpose').fill('Keep these notes');
+  const panel = await choose(page, file('<dt><a href="' + second + '">Testing checklist</a>'), 'replace');
+  await download(page, 'Back up bookmarks');
+  await panel.getByRole('checkbox').check();
+  await button(panel, 'Replace library').click();
+  await expect(panel).toHaveCount(0);
+  await page.getByRole('tab', { name: /Reading list/ }).click();
+  await page.reload();
+  await expect(page.getByRole('alert')).toContainText('Remove missing links');
+  await expect(button(page, 'Review current links')).toBeDisabled();
+  await page.getByRole('button', { name: /Remove missing link/ }).click();
+  await button(page, 'Review current links').click();
+  await expect(page.getByLabel('Purpose')).toHaveValue('Keep these notes');
+  await button(page, 'Create shelf').click();
+  await expect(page.locator('h1')).toHaveText('Recovery');
+  await expect(page.locator('.bookmarks a')).toHaveText(['Testing checklist']);
+});

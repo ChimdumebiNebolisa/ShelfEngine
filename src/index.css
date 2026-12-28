@@ -210,6 +210,7 @@ a.title:hover,.reading a:hover {text-decoration:underline;color:var(--link)}
 .reviewPage>p {margin:6px 0 18px}
 .reviewPage .reviewFields {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:18px}
 .reviewPage footer {margin-top:auto}
+.reviewPage footer [role=alert],dialog footer [role=alert] {flex-basis:100%;margin:0}
 .reviewPage footer .outline {margin-right:auto}
 .review li {padding:11px 2px;gap:13px}
 .review details {font-size:.83rem;color:var(--muted);overflow-wrap:anywhere}

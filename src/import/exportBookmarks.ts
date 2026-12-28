@@ -9,6 +9,7 @@ export interface ExportBookmark {
   url: string;
   title: string;
   folderPath: string;
+  folderSegments?: readonly string[];
   addDate: number | null;
   tags?: string;
 }
@@ -21,6 +22,13 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+export const backupHeader = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+<title>Bookmarks</title>
+<h1>Bookmarks</h1>
+<dl>
+`;
+
 interface TreeNode {
   links: ExportBookmark[];
   children: Record<string, TreeNode>;
@@ -30,7 +38,7 @@ function buildTree(bookmarks: ExportBookmark[]): TreeNode {
   const root: TreeNode = { links: [], children: Object.create(null) };
   for (const b of bookmarks) {
     if (!isSafeUrl(b.url)) throw new Error('Cannot export an invalid or unsafe bookmark URL.');
-    const parts = b.folderPath ? b.folderPath.split('/').filter(Boolean) : [];
+    const parts = b.folderSegments ?? b.folderPath.split('/').filter(Boolean);
     let node = root;
     for (const part of parts) {
       if (!node.children[part]) node.children[part] = { links: [], children: Object.create(null) };
@@ -64,14 +72,7 @@ function emitNode(node: TreeNode, indent: string): string {
 export function buildBookmarksHtml(bookmarks: ExportBookmark[]): string {
   const tree = buildTree(bookmarks);
   const inner = emitNode(tree, '  ');
-  return `<!DOCTYPE NETSCAPE-Bookmark-file-1>
-<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-<title>Bookmarks</title>
-<h1>Bookmarks</h1>
-<dl>
-${inner}
-</dl>
-`;
+  return backupHeader + inner + '\n</dl>\n';
 }
 
 /**

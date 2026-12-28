@@ -74,6 +74,7 @@ export async function approveProposal(proposal: Proposal): Promise<Shelf> {
     const shelf: Shelf = {
       id: previous?.id ?? id, name: draft.name.trim(), purpose: draft.purpose.trim(),
       bookmarkIds: draft.bookmarkIds, source: draft.source, revision,
+      ...(previous?.originalSource && { originalSource: previous.originalSource }),
       createdAt: previous?.createdAt ?? now, updatedAt: now,
     };
     if (previous) await db.shelves.put(shelf);

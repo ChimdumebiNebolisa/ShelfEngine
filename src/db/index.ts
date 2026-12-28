@@ -6,6 +6,7 @@ export interface Bookmark {
   title: string;
   domain: string;
   folderPath: string;
+  folderSegments?: readonly string[];
   tags?: string;
   addDate: number | null;
   createdAt: number;
@@ -78,6 +79,6 @@ export async function libraryRevision(): Promise<number> {
 
 export async function checkRevision(expected: number): Promise<void> {
   if ((await libraryRevision()) !== expected) {
-    throw new Error('Your library changed. Refresh and review the changes again.');
+    throw new Error('Your library changed. Review the latest links before saving.');
   }
 }

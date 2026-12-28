@@ -73,6 +73,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
   const select = (ids: number[]) => patch({ selected: ids, plan: undefined, sheet: false, planning: ids.length > 0 });
   function cancel() {
     running.current?.abort();
+    if (active.restoreSearch && running.current) patch({ restoreSearch: false });
     running.current = undefined;
     if (approval.current) setDraft(undefined);
     approval.current?.(null);
@@ -90,12 +91,13 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
     };
   }, []);
   useEffect(() => {
-    if (active.launch !== undefined) void run(active.launch);
+    if (active.restoreSearch && !agent && active.revision === library.revision) void run(active.query, filter, true);
+    else if (active.launch !== undefined) void run(active.launch);
   }, []);
   useEffect(() => {
     if (active.revision === library.revision || active.kind === 'review') return;
     if (running.current && !committing.current) cancel();
-    patch({ revision: library.revision, rows: undefined, selected: [], proposal: undefined,
+    patch({ revision: library.revision, rows: undefined, restoreSearch: false, selected: [], proposal: undefined,
       plan: undefined, planning: false, history: [], filter: {}, query: '', scroll: 0 });
     if (!committing.current) setStatus('Library updated. Review your sources again.');
   }, [library.revision, active.revision]);
@@ -126,8 +128,12 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
         approval.current = undefined;
         allow(async () => { try { await save(target); } finally { committing.current = false; setSaving(false); } });
       } else await save(target);
-    } catch (e) { setError((e as Error).message); }
-    finally { if (!running.current) { committing.current = false; setSaving(false); } }
+    } catch (e) {
+      setError((e as Error).message);
+      if ((e as Error).message.startsWith('Your library changed')) {
+        await refresh().catch(() => setError('Could not refresh the library. Keep this draft open and retry.'));
+      }
+    } finally { if (!running.current) { committing.current = false; setSaving(false); } }
   }
   function decline() {
     if (committing.current) return;
@@ -153,20 +159,22 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
       : { name: '', purpose: '', bookmarkIds: ids, baseRevision: library.revision, source: 'manual' });
   }
 
-  async function run(input: string, filters = filter) {
+  async function run(input: string, filters = filter, restoring = false) {
     cancel();
     const message = input.trim();
     if (!agent || !history.length) patch({ activity: [] });
     if (!message && agent) return;
     setError('');
     patch({ query: message, text: agent ? '' : message, rows: [], proposal: undefined,
-      planning: false, plan: undefined, scroll: 0, limit: 40, revision: library.revision, launch: undefined,
+      ...(!restoring && { planning: false, plan: undefined, sheet: false, scroll: 0, limit: 40 }),
+      revision: library.revision, launch: undefined, restoreSearch: restoring,
       selected: agent ? [] : selected, filter: filters });
     didSave.current = false;
     const controller = new AbortController();
     running.current = controller;
     const { signal } = controller;
     setBusy(true);
+    if (restoring) setStatus('Restoring search results…');
     const step = (text: string) => {
       if (!signal.aborted) {
         setStatus(text);
@@ -246,6 +254,7 @@ export function useWorkspace(nav: Navigation, { library, refresh }: Library) {
       } else setError((e as Error).message);
     } finally {
       if (running.current === controller) {
+        if (restoring) patch({ restoreSearch: false });
         running.current = undefined;
         committing.current = false;
         setSaving(false);

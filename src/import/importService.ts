@@ -3,7 +3,7 @@ import { invalidateMiniIndex } from '../search/miniIndex';
 import { parseShelf } from '../shelves/portable';
 import { buildBookmarksHtml } from './exportBookmarks';
 import { getDomain, isSafeUrl } from './normalizeUrl';
-import { parseBookmarksHtml, type ParsedBookmark } from './parseBookmarksHtml';
+import { importLimit, parseBookmarksHtml, readLargeBackup, type ParsedBookmark } from './parseBookmarksHtml';
 
 export type ImportMode = 'merge' | 'replace';
 
@@ -51,9 +51,21 @@ function uniqueName(name: string, existing: string[]): string {
   return candidate;
 }
 
-export async function previewImport(text: string, mode: ImportMode = 'merge'): Promise<ImportPreview> {
+export async function previewImport(input: string | File, mode: ImportMode = 'merge'): Promise<ImportPreview> {
   if (mode !== 'merge' && mode !== 'replace') throw new Error('Invalid import mode.');
-  if (text.length > 16 * 1024 * 1024) throw new Error('Choose a file smaller than 16 MB.');
+  if (typeof input !== 'string') {
+    if (!/\.(html?|json)$/i.test(input.name)) throw new Error('Choose a browser HTML export or a ShelfEngine shelf JSON file.');
+    const json = /\.json$/i.test(input.name);
+    if (input.size > importLimit) {
+      if (json) throw new Error('Choose a file no larger than 12 MB.');
+      return previewRows(await readLargeBackup(input), mode);
+    }
+    const text = await input.text();
+    if (json && !text.trimStart().startsWith('{')) throw new Error('Invalid shelf file. Choose a ShelfEngine JSON export.');
+    input = text;
+  }
+  const text = input;
+  if (text.length > 16 * 1024 * 1024) return previewRows(await readLargeBackup(new Blob([text])), mode);
   const trimmed = text.trimStart();
   let shelf;
   try { if (trimmed.startsWith('{') || trimmed.startsWith('[')) shelf = parseShelf(trimmed); }
@@ -95,6 +107,7 @@ async function previewRows(rows: ParsedBookmark[], mode: ImportMode, shelf?: Ret
     const old = duplicate ?? existing.get(row.url);
     const conflict = old && (row.title !== old.title ||
       (!shelf && (row.folderPath !== old.folderPath || row.addDate !== old.addDate ||
+        JSON.stringify(row.folderSegments) !== JSON.stringify(old.folderSegments) ||
         (row.tags != null && row.tags !== old.tags))));
     if (conflict) preview.conflicts++;
     if (old && (duplicate || mode === 'merge' || !conflict)) {
@@ -184,7 +197,13 @@ export async function commitImport(preview: ImportPreview, confirmReplace = fals
 }
 
 export async function backupHtml(): Promise<string> {
-  return buildBookmarksHtml(await db.bookmarks.toArray());
+  const books = await db.bookmarks.toArray();
+  const html = buildBookmarksHtml(books);
+  const file = new Blob([html]);
+  if (file.size > importLimit && (await readLargeBackup(file)).length !== books.length) {
+    throw new Error('Unable to verify the full backup. Keep your current library.');
+  }
+  return html;
 }
 
 export async function ensureSample(html: string): Promise<void> {

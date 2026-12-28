@@ -10,6 +10,7 @@ import Dialog, { download } from './Dialog';
 
 interface ReviewProps {
   draft: ShelfDraft;
+  revision: number;
   books: Map<number, Bookmark>;
   shelves: Shelf[];
   locked: boolean;
@@ -22,7 +23,7 @@ interface ReviewProps {
   plan?: Plan;
 }
 
-export function Review({ draft, books, shelves, change, approve, cancel, busy, locked, error, back, plan }: ReviewProps) {
+export function Review({ draft, revision, books, shelves, change, approve, cancel, busy, locked, error, back, plan }: ReviewProps) {
   const { name, purpose, bookmarkIds: ids, shelfId, source } = draft;
   const original = shelves.find(s => s.id === shelfId);
   const removed = original?.bookmarkIds.filter(id => !ids.includes(id)) ?? [];
@@ -38,6 +39,9 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
     reorder(bookmarkIds);
   }
   const links = ids.flatMap(id => books.get(id) ?? []).filter(usable);
+  const stale = !locked && draft.baseRevision !== revision;
+  const newTarget = !!shelfId && (!original || original.revision > draft.baseRevision);
+  const missing = ids.length - links.length;
   const content = <>
     {back && <h1>Review reading list</h1>}
     <p>{source === 'agent' ? 'Agent suggestion' : 'Your selection'} · {ids.length} {ids.length === 1 ? 'link' : 'links'} in order. Original bookmarks stay in place.</p>
@@ -61,6 +65,7 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
     <ol className="review">
       {ids.map((id, i) => {
         const link = books.get(id);
+        const label = link?.title ?? 'missing link ' + (i + 1);
         return <li key={id}>
           <span className="ordinal">{i + 1}</span>
           {link && <Site domain={link.domain} />}
@@ -71,21 +76,30 @@ export function Review({ draft, books, shelves, change, approve, cancel, busy, l
           </div>
           {plan?.ids.includes(id) && <span className="stage">{plan.stages[plan.ids.indexOf(id)]}</span>}
           {!locked && <div className="group">
-            <button aria-label={'Move up ' + link?.title} disabled={busy || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></button>
-            <button aria-label={'Move down ' + link?.title} disabled={busy || i === ids.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></button>
-            <button aria-label={'Remove ' + link?.title} disabled={busy} onClick={() => reorder(ids.filter(v => v !== id))}><X /></button>
+            <button aria-label={'Move up ' + label} disabled={busy || i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></button>
+            <button aria-label={'Move down ' + label} disabled={busy || i === ids.length - 1} onClick={() => move(i, i + 1)}><ArrowDown /></button>
+            <button aria-label={'Remove ' + label} disabled={busy} onClick={() => reorder(ids.filter(v => v !== id))}><X /></button>
           </div>}
         </li>;
       })}
     </ol>
     {removed.map(id => <p key={id}>Remove from {original?.name} · {books.get(id)?.title || 'Missing link'}</p>)}
     {back && <Evidence books={links} />}
-    {error && <p role="alert">{error}</p>}
-    <footer>{back && <button className="outline" onClick={back} disabled={busy}>Back to plan</button>}
+    <footer>
+      {stale ? <p role="alert">Your library changed. Your edits are still here. Check the current links before saving.
+        {missing > 0 && ' Remove missing links to continue.'}
+        {newTarget && ' The destination changed. This draft will create a new shelf.'}
+      </p> : error && <p role="alert">{error}</p>}
+      {back && !stale && <button className="outline" onClick={back} disabled={busy}>Back to plan</button>}
       <button onClick={cancel} disabled={busy}>Cancel</button>
-      <button className="primary" onClick={approve} disabled={busy || !name.trim() || !ids.length}>
-        {original ? 'Save changes' : 'Create shelf'}
-      </button></footer>
+      {stale ? <button className="primary" disabled={busy || !!missing} onClick={event => {
+        change({ ...draft, baseRevision: revision, shelfId: newTarget ? undefined : shelfId });
+        event.currentTarget.closest('dialog, .reviewPage')?.querySelector<HTMLInputElement>('input')?.focus();
+      }}>Review current links</button> :
+        <button className="primary" onClick={approve} disabled={busy || !name.trim() || !ids.length}>
+          {original ? 'Save changes' : 'Create shelf'}
+        </button>}
+    </footer>
   </>;
   return back ? <section className="reviewPage">{content}</section> :
     <Dialog title={original ? 'Review changes' : 'Review new shelf'} close={cancel}>{content}</Dialog>;

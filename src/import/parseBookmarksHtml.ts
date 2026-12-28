@@ -1,9 +1,21 @@
+import { backupHeader } from './exportBookmarks';
+
+export const importLimit = 12 * 1024 * 1024;
+
 export interface ParsedBookmark {
   url: string;
   title: string;
   folderPath: string;
+  folderSegments?: readonly string[];
   addDate: number | null;
   tags?: string;
+}
+
+// Keep the display path and store exact segments only where splitting would lose information.
+export function folderFields(folders: string[]) {
+  const folderPath = folders.join('/');
+  return folders.some(name => name.includes('/') || !name)
+    ? { folderPath, folderSegments: Object.freeze([...folders]) } : { folderPath };
 }
 
 /** Parse Netscape bookmark links as inert template content. Never load imported resources. */
@@ -25,6 +37,52 @@ export function parseBookmarksHtml(html: string): ParsedBookmark[] {
     }
     const tags = link.getAttribute('tags')?.trim();
     const safe = tags && tags.length <= 280 && !/[\u0000-\u001f]/.test(tags);
-    return { url, title, folderPath: folders.join('/'), addDate, ...(safe ? { tags } : {}) };
+    return { url, title, ...folderFields(folders), addDate, ...(safe ? { tags } : {}) };
   });
+}
+
+// A backup can combine many valid imports. Read only our exporter’s exact format
+// above the ordinary file limit, without creating one giant DOM tree.
+export async function readLargeBackup(file: Blob): Promise<ParsedBookmark[]> {
+  const invalid = new Error('Choose a complete ShelfEngine HTML backup or a file no larger than 12 MB.');
+  if (await file.slice(0, backupHeader.length).text() !== backupHeader) throw invalid;
+  const reader = file.slice(backupHeader.length).stream().pipeThrough(new TextDecoderStream('utf-8', { fatal: true })).getReader();
+  const rows: ParsedBookmark[] = [];
+  const folders: string[] = [];
+  let buffer = '', opening = false, closed = false;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      const records = buffer.split('>\n');
+      buffer = records.pop()!;
+      // A single escaped field can grow up to sixfold, even in a small source file.
+      if (buffer.length > 7 * importLimit) throw invalid;
+      for (const record of records) {
+        const line = record.trimStart() + '>';
+        if (closed) throw invalid;
+        if (opening) {
+          if (line !== '<dl>') throw invalid;
+          opening = false;
+        } else if (line === '</dl>') {
+          if (folders.length) folders.pop();
+          else closed = true;
+        } else if (/^<dt><h3 add_date="0">[^<>]*<\/h3>$/.test(line)) {
+          const template = document.createElement('template');
+          template.innerHTML = line;
+          folders.push(template.content.textContent?.trim() ?? '');
+          opening = true;
+        } else {
+          if (!/^<dt><a href="[^"<>]*" add_date="\d+"(?: tags="[^"<>]*")?>[^<>]*<\/a>$/.test(line)) throw invalid;
+          const [link] = parseBookmarksHtml('<dl>' + line + '</dl>');
+          rows.push({ ...link, ...folderFields(folders) });
+        }
+      }
+    }
+    if (!closed || buffer || !rows.length) throw invalid;
+    return rows;
+  } finally {
+    await reader.cancel();
+  }
 }

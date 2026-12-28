@@ -1,5 +1,5 @@
 import { previewSnapshot } from './importService';
-import type { ParsedBookmark } from './parseBookmarksHtml';
+import { folderFields, type ParsedBookmark } from './parseBookmarksHtml';
 
 // Chrome has no read-only bookmarks permission. Never retain the capability for review.
 export async function chromeSnapshot() {
@@ -21,7 +21,7 @@ export async function chromeSnapshot() {
     for (const item of nodes) {
       if (item.children) visit(item.children, item.title ? [...path, item.title] : path);
       else links.push({
-        title: item.title.trim() || item.url || '', url: item.url || '', folderPath: path.join('/'),
+        title: item.title.trim() || item.url || '', url: item.url || '', ...folderFields(path),
         addDate: item.dateAdded ? Math.floor(item.dateAdded / 1000) : null,
       });
     }
