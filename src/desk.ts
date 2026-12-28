@@ -68,7 +68,7 @@ export function restore(raw: string | null, revision: number, books: Set<number>
     for (const r of obj.tabs) {
       if (!r || !string(r.id, 40) || !/^[a-f0-9-]{36}$/.test(r.id) || tabs.some(t => t.id === r.id)) continue;
       if (!['library','search','shelf','review','import','peer'].includes(r.kind) ||
-        (r.kind === 'peer' && !isSample) || (r.kind === 'import' && isSample) ||
+        (r.kind === 'peer' && !isSample) || (r.kind === 'import' && (isSample || r.revision !== revision)) ||
         (r.kind === 'shelf' && !shelves.some(s => s.id === r.shelfId))) continue;
       const t = tab(r.kind, revision, { id: r.id, agent: isSample && r.agent === true && ['library','search'].includes(r.kind) });
       if (r.kind === 'shelf') t.shelfId = r.shelfId;
