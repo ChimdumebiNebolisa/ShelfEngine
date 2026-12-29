@@ -199,14 +199,16 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
     const main = scroll.current;
     const bar = main?.querySelector<HTMLElement>('.selection, .workspace > .activity');
     if (!main || !bar) return;
+    const controls = bar.querySelector<HTMLElement>('.selectionControls');
     const revealFocusedRow = () => {
       const focused = document.activeElement;
       if (!(focused instanceof HTMLElement) || !main.contains(focused) || !focused.closest('.bookmarks')) return;
-      const overlap = focused.getBoundingClientRect().bottom + 10 - bar.getBoundingClientRect().top;
+      const overlap = focused.getBoundingClientRect().bottom + 10 - (controls?.offsetHeight ? controls : bar).getBoundingClientRect().top;
       if (overlap > 0) main.scrollTop += overlap;
     };
     const observer = new ResizeObserver(revealFocusedRow);
     observer.observe(bar);
+    if (controls) observer.observe(controls);
     observer.observe(main);
     main.addEventListener('focusin', revealFocusedRow);
     revealFocusedRow();
@@ -276,8 +278,8 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
       open('review', { draft, plan, parent: t.id, activity: [...activity, ...steps] });
     }} /> : null;
   const different = t.planning && !!selected.length && t.pinned?.join() !== selected.join();
-  const planAction = <button ref={planTrigger} className="planLink" aria-label={different ? 'Return to pinned plan' : selected.length ? 'Plan selected links (' + reading.length + ')' : undefined} disabled={w.busy} onClick={plan}>
-    <ListOrdered />{different ? 'Return to pinned plan' : selected.length ? <><span className="fullPlan">Plan selected links ({reading.length})</span><span className="shortPlan">Plan links</span></> : 'Plan a reading list'}</button>;
+  const planAction = <button ref={planTrigger} className="planLink" disabled={w.busy} onClick={plan}>
+    <ListOrdered />{different ? 'Return to pinned plan' : selected.length ? <><span className="fullPlan">Plan selected links ({reading.length})</span><span className="shortPlan">Plan links<span className="srOnly"> ({reading.length})</span></span></> : 'Plan a reading list'}</button>;
   const activityLog = !!activity.length && <details className="activity">
     <summary>Activity · {activity.length} {activity.length === 1 ? 'step' : 'steps'}</summary>
     <ol tabIndex={0} aria-label="Activity steps">{activity.map((entry, i) => <li key={i}>{entry}</li>)}</ol>
@@ -409,13 +411,16 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
         {planner && !discard && (!modal || modal === 'help') && !w.draft && !data && <PlanHost close={stopPlan} suspended={modal === 'help'}>{planner}</PlanHost>}
       </div>
       {!!selected.length ? <div className="selection">
-        <button className="icon" aria-label="Clear selection" onClick={() => w.select([])}><X /></button>
-        <button className="selectedCount" onClick={() => show('selected')}><strong>{selected.length} selected</strong>
-          {!!hidden && <small>{hidden} out of view</small>}</button>
-        <button className="primary" disabled={w.busy} onClick={() => proposal ? w.setDraft({ ...proposal, bookmarkIds: selected }) : w.review(selected)}>
-          <FolderPlus />{proposal ? 'Review shelf (' + selected.length + ')' : 'Add to shelf'}
-        </button>
-        {planAction}{different && <small>Close the current plan to use a new selection.</small>}{activityLog}
+        <div className="selectionControls">
+          <button className="icon" aria-label="Clear selection" onClick={() => w.select([])}><X /></button>
+          <button className="selectedCount" onClick={() => show('selected')}><strong>{selected.length} selected</strong>
+            {!!hidden && <small>{hidden} out of view</small>}</button>
+          <button className="primary" disabled={w.busy} onClick={() => proposal ? w.setDraft({ ...proposal, bookmarkIds: selected }) : w.review(selected)}>
+            <FolderPlus />{proposal ? 'Review shelf (' + selected.length + ')' : 'Add to shelf'}
+          </button>
+          {planAction}{different && <small>Close the current plan to use a new selection.</small>}
+        </div>
+        {activityLog}
       </div> : activityLog}
     </div>}
     {t.kind === 'peer' && activityLog}

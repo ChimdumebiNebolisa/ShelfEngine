@@ -39,10 +39,15 @@ export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
   };
   useLayoutEffect(() => {
     const strip = scroller.current!;
-    const update = () => setMore(strip.scrollWidth > strip.clientWidth + 2);
+    const current = strip.querySelector('.current');
+    const update = () => {
+      setMore(strip.scrollWidth > strip.clientWidth + 2);
+      current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    };
     const observer = new ResizeObserver(update);
-    observer.observe(strip); update();
-    strip.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    observer.observe(strip);
+    if (current) observer.observe(current);
+    update();
     return () => observer.disconnect();
   }, [tabs.length, active.id, title(active, shelves)]);
   function key(e: KeyboardEvent, t: Tab, i: number) {
@@ -77,7 +82,7 @@ export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
           </div>;
         })}
       </div>
-      <button className="tabPicker outline" onClick={() => set('tabs')}><Bookmark /><span>{label(active)}</span> · {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'}<ChevronDown /></button>
+      <button className="tabPicker outline" onClick={() => set('tabs')}><Bookmark /><span>{label(active)}</span><span className="tabTotal">· {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'}</span><ChevronDown /></button>
       {more && <button className="icon overflow" aria-label="List open tabs" onClick={() => set('tabs')}><ChevronDown /></button>}
       <div className="trigger"><button className="outline newTab icon" ref={trigger} aria-label="New tab" aria-description="Opens the workspace menu" title="New tab and workspace menu" aria-controls={popup === 'new' ? 'newWorkspace' : undefined} aria-expanded={popup === 'new'} onClick={() => set('new')}><Plus /></button>
       {popup === 'new' && <div className="popover" id="newWorkspace" onKeyDown={e => { if (e.key === 'Escape') { set(undefined); trigger.current?.focus(); } }}
