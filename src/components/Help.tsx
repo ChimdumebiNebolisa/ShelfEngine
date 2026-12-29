@@ -15,6 +15,8 @@ export default function Help({ close }: { close: () => void }) {
   return <Dialog title="Getting started" close={close}>
     <div className="guides">
       <Guide title="Find saved links" description="Search your library." steps={[
+        inExtension ? 'Use Import & backup for a file, or Import Chrome bookmarks for a snapshot. Temporary permission ends before preview. Confirm only after reviewing.' :
+          'Start with your own bookmarks. ' + (isSample ? 'Switch to My library below the search box. ' : '') + 'Open the sidebar or navigation, choose Import & backup and preview your browser’s HTML export before confirming.',
         isSample ? 'Choose Local search and enter a title, site or related term.' : 'Enter a title, site or related term in the search box.',
         'Choose Search. It checks saved bookmark information, not the full contents of webpages.',
       ]} />
@@ -26,7 +28,8 @@ export default function Help({ close }: { close: () => void }) {
       {isSample && <Guide title="Ask the agent" description="Find and refine relevant sample bookmarks." steps={[
         'In the Sample library, choose Ask sample agent. Opening the mode sends nothing.',
         'Enter a sample-only question. Read what will be shared, including earlier prompts. Leave out personal details.',
-        'Choose Ask agent to send it. Ask a follow-up in the same tab to refine the results.',
+        'Choose Ask agent to send it off device to ShelfEngine’s MiniLM. Try “Only links from www.w3.org” or “Only two links” to narrow these results. Counts run from 1 to 10.',
+        'Wording can be misunderstood. Check the sources before saving. For an exact site use Local search → Filters → Domain. If the agent is unavailable, look for the local fallback notice.',
       ]} />}
       <Guide title="Plan your reading" description="Arrange links into a reading list." steps={[
         'Select up to 12 links and choose Plan selected links.',

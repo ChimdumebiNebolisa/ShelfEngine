@@ -4,6 +4,7 @@ import { getEmbeddingStats } from './embeddings/embeddingService';
 import { ensureSample } from './import/importService';
 import { approveProposal, createProposal, undoShelf, type ShelfDraft } from './shelves';
 import { search, type SearchResult } from './search/searchService';
+import { restriction } from './agent/restrictions';
 import { runAgent } from './agent/run';
 
 import { useScope } from './scope';
@@ -32,6 +33,7 @@ export function useLibrary() {
     const stats = await getEmbeddingStats(db);
     setLibrary(current => current.revision > snapshot.revision ? current : { ...snapshot, indexed: stats.withEmbedding });
     setReady(true);
+    return snapshot.revision;
   }
   useEffect(() => {
     async function start() {
@@ -78,6 +80,10 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
   function cancel() {
     running.current?.abort();
     setPending(undefined);
+    if (running.current) {
+      const outcome = 'Search stopped.' + (agent ? ' Sent data cannot be recalled.' : '');
+      patch(t => ({ pendingQuery: undefined, outcome, activity: [...t.activity.slice(-18), outcome] }));
+    }
     if (active.restoreSearch && running.current) patch({ restoreSearch: false });
     running.current = undefined;
     if (approval.current) setDraft(undefined);
@@ -104,8 +110,8 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     const valid = new Set(library.books.map(b => b.id));
     const keep = active.planning && active.pinned?.every(id => valid.has(id));
     patch({ revision: library.revision, rows: undefined, restoreSearch: false, selected: selected.filter(id => valid.has(id)), proposal: undefined,
-      ...(!keep && { plan: undefined, planning: false, pinned: undefined, sheet: false }), history: [], status: undefined, filter: {}, query: '', scroll: 0 });
-    if (!committing.current) setStatus(active.planning && !keep ? 'A reading source was removed. Select the remaining links to plan again.' : 'Library updated. Review your sources again.');
+      ...(!keep && { plan: undefined, planning: false, pinned: undefined, sheet: false }), history: [], status: undefined, outcome: undefined, filter: {}, query: '', scroll: 0 });
+    if (!committing.current) setStatus(active.planning && !keep ? 'A reading source was removed. Select the remaining links to plan again.' : 'Library updated.');
   }, [library.revision, active.revision]);
 
   async function save(change: ShelfDraft) {
@@ -172,6 +178,7 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
   function review(ids: number[], edit?: Shelf) {
     setError('');
     if (busy) cancel();
+    nav.reportUndo(undefined);
     setDraft(edit ? { shelfId: edit.id, source: edit.source === 'agent' ? 'agent' : 'manual',
       name: edit.name, purpose: edit.purpose, orderSource: edit.orderSource, bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
       : { name: '', purpose: '', bookmarkIds: ids, baseRevision: library.revision, source: 'manual' });
@@ -183,8 +190,18 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     if (!agent || !history.length) patch({ activity: [] });
     if (!message && agent) return;
     setError('');
+    if (!restoring) nav.reportUndo(undefined);
+    const rule = restriction(agent ? message : '', !!active.rows);
+    if (agent && rule.problem) {
+      setError(rule.problem);
+      record('Restriction unclear. Nothing sent.');
+      return;
+    }
+    const constrained = agent && rule.requested;
+    const prior = constrained && rule.within ? active.rows : undefined;
+    const priorOrder = new Map(prior?.map((row,i) => [row.id,i]));
     // Pending results belong to this request, never to a restored tab.
-    patch({ text: agent ? '' : restoring ? active.text : message, launch: undefined });
+    patch({ pendingQuery: message, outcome: undefined, launch: undefined });
     setPending({ query: message, filter: filters, rows: [] });
     didSave.current = false;
     const controller = new AbortController();
@@ -197,7 +214,7 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
         if (text) record(text.replace(/…$/, ''));
       }
     };
-    let rows: Tab['rows'] = [];
+    let rows: NonNullable<Tab['rows']> = [];
     const show = (items: SearchResult[]) => {
       if (signal.aborted) return;
       rows = items.map(r => ({ id: r.bookmark.id!, why: r.whyMatched }));
@@ -206,7 +223,10 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     const complete = (status: string, reply?: string, proposal?: ShelfDraft) => {
       signal.throwIfAborted();
       if (proposal) record('Checked ' + proposal.bookmarkIds.length + ' proposed links against search results');
-      patch(t => ({ query: message, rows, filter: filters, status, proposal,
+      const outcome = !searched ? 'No search performed.' : rows.length ? rows.length + (rows.length === 1 ? ' link found.' : ' links found.') : 'No matching links.';
+      record(outcome);
+      patch(t => ({ query: message, rows, filter: filters, status, proposal, outcome, pendingQuery: undefined,
+        ...(agent && t.text.trim() === message && { text: '' }),
         ...(!restoring && { scroll: 0, limit: 40 }),
         ...(agent && { selected: proposal?.bookmarkIds ?? [] }),
         ...(reply && { history: [...t.history.slice(-2), { message, reply }] }),
@@ -215,15 +235,26 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     };
     let warning = '';
     let candidates: SearchResult[] = [];
+    let searched = false;
     async function find(text: string) {
       signal.throwIfAborted();
-      const items = await search(text, filters, {
-        db, signal, onLexical: show, onFallback: reason => { warning = reason; }, limit: agent ? 10 : library.books.length,
+      const query = constrained ? rule.topic : text;
+      const found = await search(query, constrained && rule.domain ? { ...filters, domain: rule.domain } : filters, {
+        db, signal, onLexical: constrained ? undefined : show, onFallback: reason => { warning = reason; },
+        limit: agent && !constrained ? 10 : library.books.length,
       });
+      let items = found;
+      if (constrained) {
+        items = found.filter(({ bookmark }) => (!prior || priorOrder.has(bookmark.id!)) &&
+          (!rule.domain || new URL(bookmark.url).hostname === rule.domain));
+        if (prior && !query) items.sort((a,b) => priorOrder.get(a.bookmark.id!)! - priorOrder.get(b.bookmark.id!)!);
+        items = items.slice(0, rule.limit ?? 10);
+      }
       signal.throwIfAborted();
       show(items);
       candidates = items;
-      record('Found ' + items.length + ' links for “' + text + '” in ' + (isSample ? 'the sample' : 'your local library'));
+      searched = true;
+      record('Found ' + items.length + ' links for “' + (query || rule.domain || 'current results') + '” in ' + (isSample ? 'the sample' : 'your local library'));
       return items.map(r => ({ id: r.bookmark.id!, title: r.bookmark.title, reason: r.whyMatched }));
     }
     async function validated(ids: (number | string)[], name: string, purpose: string) {
@@ -233,6 +264,8 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
       signal.throwIfAborted();
       return p.draft;
     }
+    let reviewed = false;
+    const applied = [prior ? 'Previous results' : 'Sample library', rule.domain, rule.limit && 'up to ' + rule.limit].filter(Boolean).join(' · ');
     let proposal: ShelfDraft | undefined;
     let reply: string | undefined;
     try {
@@ -245,6 +278,7 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
             proposal = await validated(ids, name, purpose);
           },
           requestApproval: async ({ ids, name, purpose }) => {
+            reviewed = true;
             proposal = undefined;
             const change = await validated(ids, name, purpose);
             signal.throwIfAborted();
@@ -255,6 +289,10 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
           },
         });
         signal.throwIfAborted();
+        if (constrained && !proposal && !reviewed) {
+          if (!searched) throw new Error('Search unavailable.');
+          reply = applied + '. ' + (rows.length ? rows.length + (rows.length === 1 ? ' link.' : ' links.') : 'No matching links.');
+        }
       } else await find(message);
       signal.throwIfAborted();
       const current = await libraryRevision(db);
@@ -266,6 +304,8 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
       complete(warning, reply, proposal);
     } catch (e) {
       if (signal.aborted) return;
+      patch({ pendingQuery: undefined });
+      record('Search interrupted: ' + (agent ? 'sample agent unavailable.' : 'local search failed.'));
       if ((e as Error).message.startsWith('Library changed')) { setError('Library changed. Run your search again.'); return; }
       if (agent) {
         if (approval.current) decline();
@@ -276,10 +316,17 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
         }
         setStatus('Sample agent unavailable. Searching locally…');
         try {
+          patch({ pendingQuery: message });
           await find(message);
           if (await libraryRevision(db) !== library.revision) throw new Error('Library changed.');
-          complete('Sample agent unavailable. Showing local search instead.');
-        } catch { if (!signal.aborted) setError('Search unavailable. Check your library and try again.'); }
+          complete('Sample agent unavailable. Showing local search instead.' + (constrained ? ' ' + applied : ''));
+        } catch {
+          if (!signal.aborted) {
+            patch({ pendingQuery: undefined });
+            record('Local search failed.');
+            setError('Search unavailable. Check your library and try again.');
+          }
+        }
       } else setError((e as Error).message);
     } finally {
       if (running.current === controller) {
@@ -293,7 +340,7 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     }
   }
 
-  return { error, setError, status: busy || status ? status : active.status, pending, busy, cancel, record, run, select,
+  return { error, setError, status: busy || status ? status : error ? '' : active.status, pending, busy, cancel, record, run, select,
     toggle: (id: number) => select(selected.includes(id) ? selected.filter(n => n !== id) : [...selected, id]),
     review, draft, setDraft, saving, approve, decline, locked: !!approval.current, undo };
 }

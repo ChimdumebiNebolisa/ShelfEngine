@@ -12,7 +12,7 @@ export type Plan = {
 export type Tab = {
   id: string; kind: Kind; shelfId?: string; parent?: string; agent: boolean;
   text: string; query: string; filter: SearchFilters; sort?: 'title' | 'original';
-  restoreSearch?: boolean; status?: string;
+  restoreSearch?: boolean; status?: string; pendingQuery?: string; outcome?: string;
   rows?: { id: number; why: string }[]; selected: number[]; scroll: number; limit: number;
   history: { message: string; reply: string }[]; activity: string[]; proposal?: ShelfDraft;
   draft?: ShelfDraft; pinned?: number[]; plan?: Plan; planning?: boolean; sheet?: boolean; launch?: string; topic?: string;
@@ -25,10 +25,18 @@ const max = 12;
 const savedResultLimit = 5000;
 const ttl = 7 * 86400000;
 
-// Never serialize model turns, activity, pending work, or consent. Only a live
-// sample tab restored in this document may recover its completed response.
-type Completed = Pick<Tab, 'id' | 'revision' | 'history' | 'query' | 'rows' | 'proposal' | 'status' | 'activity'>;
-let completed: Completed[] = [];
+// Match only validated, unexpired tabs within this document. Never serialize
+// editable text, model turns, pending callbacks or consent.
+type Live = Pick<Tab, 'id' | 'revision' | 'kind' | 'agent' | 'text' | 'outcome'> & Partial<Pick<Tab,
+  'history' | 'query' | 'rows' | 'proposal' | 'status' | 'activity'>>;
+const live = new Map<string, Live[]>();
+const unsaved = new Map<string, string>();
+
+function interrupted(t: Tab): Tab {
+  if (t.pendingQuery === undefined) return t;
+  const outcome = 'Search interrupted. No automatic retry.' + (t.agent ? ' Sent data cannot be recalled.' : '');
+  return { ...t, pendingQuery: undefined, restoreSearch: false, outcome, activity: [...t.activity.slice(-18), outcome] };
+}
 
 export function tab(kind: Kind, revision: number, init: Partial<Tab> = {}): Tab {
   return { kind, id: crypto.randomUUID(), revision, agent: false,
@@ -168,11 +176,10 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[], is
     let isolated: string | null = null;
     try { isolated = sessionStorage.getItem(sessionKey); } catch { /* no window storage */ }
     localOnly.current = !!isolated;
-    const saved = restore(isolated ?? previous.current, revision, ids, shelves, isSample);
-    if (isSample) for (const t of saved.tabs) {
-      if (!t.agent) continue;
-      const turn = completed.find(v => v.id === t.id && v.revision === revision);
-      if (turn && turn.rows?.every(row => ids.has(row.id))) Object.assign(t, turn);
+    const saved = restore(unsaved.get(scope) ?? isolated ?? previous.current, revision, ids, shelves, isSample);
+    for (const t of saved.tabs) {
+      const prior = live.get(scope)?.find(v => v.id === t.id && v.revision === revision && v.kind === t.kind && v.agent === t.agent);
+      if (prior && (!prior.rows || prior.rows.every(row => ids.has(row.id)))) Object.assign(t, prior);
     }
     const add = (t: Tab) => {
       if (!saved.tabs.includes(t)) {
@@ -211,23 +218,28 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[], is
   }, []);
   useLayoutEffect(() => () => flush.current?.(), []);
   useLayoutEffect(() => {
-    if (isSample) completed = desk.tabs.filter(t => t.agent && t.rows && (t.history.length || t.status))
-      .map(({ id, revision, history, query, rows, proposal, status, activity }) =>
-        ({ id, revision, history, query, rows, proposal, status, activity }));
+    if (desk.tabs.some(t => t.id !== desk.current && t.pendingQuery !== undefined)) {
+      set(old => ({ ...old, tabs: old.tabs.map(t => t.id === old.current ? t : interrupted(t)) }));
+    }
+    live.set(scope, desk.tabs.filter(t => ['library','search','shelf'].includes(t.kind)).map(interrupted)
+      .map(({ id, kind, agent, text, revision, outcome, history, query, rows, proposal, status, activity }) =>
+        ({ id, kind, agent, text, revision, outcome, activity, ...(agent && { history, query, rows, proposal, status }) })));
     // Don't let an old, background browser window overwrite a newer session.
     const persist = () => {
+      const next = encode(desk, crypto.randomUUID(), scope);
       try {
         const current = localStorage.getItem(sessionKey);
-        const next = encode(desk, crypto.randomUUID(), scope);
         if (localOnly.current || current !== previous.current) {
           sessionStorage.setItem(sessionKey, next);
+          unsaved.delete(scope);
           localOnly.current = true;
           say('Another window is keeping the shared tab session. These tabs last until this window closes.');
           return;
         }
         localStorage.setItem(sessionKey, next);
         previous.current = next;
-      } catch { say('Tab storage unavailable. Keep this window open to preserve your drafts.'); }
+        unsaved.delete(scope);
+      } catch { unsaved.set(scope, next); say('Tab storage unavailable. Keep this window open to preserve your drafts.'); }
     };
     flush.current = persist;
     const timer = window.setTimeout(persist, 120);
@@ -249,7 +261,7 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[], is
     set(old => old.tabs.some(t => t.id === id) ? { ...old, current: id } : old);
   }
   function close(t: Tab, discard = false) {
-    if (!discard && !t.agent && t.kind !== 'review' && t.kind !== 'peer') closed.current = t;
+    if (!discard && !t.agent && t.kind !== 'review' && t.kind !== 'peer') closed.current = { ...t, text: t.query, pendingQuery: undefined, outcome: undefined };
     set(old => {
       const tabs = old.tabs.filter(item => item.id !== t.id);
       if (!tabs.length) return fresh(revision);
@@ -277,7 +289,8 @@ export function useDesk(revision: number, ids: Set<number>, shelves: Shelf[], is
   }
   function reset() {
     closed.current = undefined;
-    if (isSample) completed = [];
+    live.delete(scope);
+    unsaved.delete(scope);
     try {
       sessionStorage.removeItem(sessionKey);
       if (!localOnly.current) { localStorage.removeItem(sessionKey); previous.current = null; }

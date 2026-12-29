@@ -11,9 +11,14 @@ export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
   const { active, desk: { tabs }, focus, open } = nav;
   const label = (t:Tab) => {
     const name = title(t,shelves);
-    if (name !== 'New search') return name;
-    const pending = tabs.filter(other => title(other,shelves) === name);
-    return pending.length > 1 ? name + ' ' + (pending.indexOf(t) + 1) : name;
+    return tabs.some(other => t !== other && title(other,shelves) === name) ? describe(t) : name;
+  };
+  const context = (t: Tab) => t.agent ? 'Agent' : t.planning ? 'Planner' : ({
+    library: 'Library', settings: 'Settings', import: 'Import', shelf: 'Shelf', review: 'Review', peer: 'Directory', search: 'Search',
+  })[t.kind];
+  const describe = (t: Tab) => {
+    const same = tabs.filter(other => context(t) === context(other) && title(other,shelves) === title(t,shelves));
+    return context(t) + (same.length > 1 ? ' ' + (same.indexOf(t) + 1) : '') + ': ' + title(t,shelves);
   };
   const [popup, set] = useState<'new' | 'tabs' | 'shelves'>();
   const [discard, ask] = useState<Tab | 'all'>();
@@ -64,18 +69,18 @@ export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
           const here = t.id === active.id;
           const Icon = t.agent ? Sparkles : ({ settings: Settings, library: Layers, import: Upload, shelf: Box, review: Bookmark, peer: Globe, search: Search })[t.kind];
           return <div className={'tab' + (here ? ' current' : '')} role="presentation" key={t.id}>
-            <button role="tab" aria-keyshortcuts="Delete" id={'tab-' + t.id} title={title(t,shelves)} aria-selected={here} tabIndex={here ? 0 : -1}
+            <button role="tab" aria-keyshortcuts="Delete" id={'tab-' + t.id} title={describe(t)} aria-selected={here} tabIndex={here ? 0 : -1}
               onClick={() => focus(t.id)} onKeyDown={e => key(e,t,i)}>
               <Icon /><span className="tabLabel">{label(t)}</span>{(t.draft || t.plan && t.planning) && <i aria-label="Unsaved draft" />}
-              <span className="dismiss" title="Close tab (Delete)" aria-hidden="true" onClick={e => { e.stopPropagation(); close(t); }}><X /></span>
+              <span className="dismiss" title={'Close ' + describe(t) + ' (Delete)'} aria-hidden="true" onClick={e => { e.stopPropagation(); close(t); }}><X /></span>
             </button>
           </div>;
         })}
       </div>
       <button className="tabPicker outline" onClick={() => set('tabs')}><Bookmark /><span>{label(active)}</span> · {tabs.length} {tabs.length === 1 ? 'tab' : 'tabs'}<ChevronDown /></button>
       {more && <button className="icon overflow" aria-label="List open tabs" onClick={() => set('tabs')}><ChevronDown /></button>}
-      <div className="trigger"><button className="outline newTab icon" ref={trigger} aria-label="New tab" title="New tab" aria-expanded={popup === 'new'} onClick={() => set('new')}><Plus /></button>
-      {popup === 'new' && <div className="popover" onKeyDown={e => { if (e.key === 'Escape') { set(undefined); trigger.current?.focus(); } }}
+      <div className="trigger"><button className="outline newTab icon" ref={trigger} aria-label="New tab" aria-description="Opens the workspace menu" title="New tab and workspace menu" aria-controls={popup === 'new' ? 'newWorkspace' : undefined} aria-expanded={popup === 'new'} onClick={() => set('new')}><Plus /></button>
+      {popup === 'new' && <div className="popover" id="newWorkspace" onKeyDown={e => { if (e.key === 'Escape') { set(undefined); trigger.current?.focus(); } }}
           onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) set(undefined); }}>
         <button autoFocus onClick={() => set('shelves')}><Layers />Open a shelf</button>
         <button onClick={() => { set(undefined); open('search'); }}><Search />New search</button>
@@ -91,9 +96,9 @@ export function Tabs({ nav, shelves, menu, settings, expanded, toggle }: {
           <button className="primary" onClick={() => { set(undefined); open('library'); }}>All bookmarks</button></>}
     </Dialog>}
     {popup === 'tabs' && <Dialog title="Open tabs" close={() => set(undefined)}>
-      {tabs.map((t,i) => <div key={t.id} className="actions">
-        <button className="grow" aria-pressed={t === active} onClick={() => { set(undefined); focus(t.id); }}>{label(t)}{t.draft && ' · Draft'}</button>
-        <button className="icon" aria-label={'Close tab ' + (i+1)} onClick={() => close(t)}><X /></button>
+      {tabs.map(t => <div key={t.id} className="actions">
+        <button className="grow" aria-pressed={t === active} onClick={() => { set(undefined); focus(t.id); }}>{describe(t)}{t.draft && ' · Draft'}</button>
+        <button className="icon" aria-label={'Close tab · ' + describe(t)} onClick={() => close(t)}><X /></button>
       </div>)}
     </Dialog>}
     {discard && <Dialog title={discard === 'all' ? 'Reset tab session?' : 'Discard this draft?'} close={() => ask(undefined)}>

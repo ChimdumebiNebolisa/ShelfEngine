@@ -61,7 +61,8 @@ export async function runAgent(options: AgentOptions): Promise<string> {
   let asked = false;
   const known = (args: DraftArgs): Draft | undefined => {
     const { name, purpose, positions } = args;
-    if (!name.trim() || !purpose.trim() || positions.some(p => p > ids.length)
+    if (typeof name !== 'string' || typeof purpose !== 'string' || !name.trim() || !purpose.trim()
+      || !Array.isArray(positions) || !positions.length || positions.some(p => !Number.isInteger(p) || p < 1 || p > ids.length)
       || new Set(positions).size !== positions.length) return;
     return { ids: positions.map(p => ids[p - 1]), name, purpose };
   };

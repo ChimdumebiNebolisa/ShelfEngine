@@ -79,9 +79,9 @@ export function Settings({ scope, index, open, files, ai }: {
           </div>
         </>}
         {section === 3 && <>
-          <p>The sample, My library and the extension have separate stores. Transfer shelves manually with JSON. Opening a link visits that site.</p>
-          {isSample && <p>Submitted sample questions and approved public directory lookups use ShelfEngine’s model. Each lookup also sends the reviewed query to Agent Atlas with your one-time approval.</p>}
-          <p>Searches, filters and unapproved drafts can stay in this browser for seven days after last use. Use New tab → Reset tab session to forget them without removing saved links.</p>
+          <p>The sample, My library and the extension have separate stores. Move a copy by exporting a shelf as a JSON file and importing it in the other library. Opening a link visits that site.</p>
+          {isSample && <p>Submitted sample questions and approved public directory lookups use ShelfEngine’s off-device MiniLM model. Each lookup also sends the reviewed query to Agent Atlas with your one-time approval.</p>}
+          <p>Unsent search text lasts only in this page. Local searches, filters and unapproved plans can stay in this browser for seven days after last use. Use New tab → Reset tab session to forget them without removing saved links.</p>
         </>}
       </div>
     </div>

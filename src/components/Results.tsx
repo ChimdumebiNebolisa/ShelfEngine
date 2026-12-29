@@ -8,9 +8,9 @@ export function Filters({ filters, set, books }: {
   filters: SearchFilters; set: (filters: SearchFilters) => void; books: Bookmark[];
 }) {
   const [open, show] = useState(false);
-  const count = [filters.domain, filters.folder, filters.dateRange !== 'any' && filters.dateRange].filter(Boolean).length;
+  const values = [filters.domain, filters.folder, filters.dateRange !== 'any' && filters.dateRange].filter(Boolean);
   return <>
-    <button className="outline" aria-expanded={open} onClick={() => show(!open)}><Funnel />Filters {count || ''}</button>
+    <button className="outline applied" aria-expanded={open} onClick={() => show(!open)}><Funnel />Filters {values.length ? values.length + ' · ' + values.join(' · ') : ''}</button>
     {open && <div className="filters">
       {(['folder', 'domain'] as const).map(key => <label key={key}>{key === 'domain' ? 'Domain' : 'Folder'}
         <select aria-label={key === 'domain' ? 'Domain' : 'Folder'} value={filters[key] || ''} onChange={e => set({ ...filters, [key]: e.target.value })}>

@@ -49,8 +49,8 @@ pre {font: .87rem/1.5 ui-monospace,Consolas,monospace; background:var(--soft); b
   padding:12px;white-space:pre-wrap;overflow-wrap:anywhere; border-radius:6px;max-height:43vh;overflow:auto}
 .grow {flex:1;min-width:0}
 .actions,.group,.inline,footer {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-[role=status]:empty {display:none}
-[role=status]:not(:empty),.warning,[role=alert] {display:block; margin:12px 0; padding:10px 12px;
+[role=status]:empty:not(.srOnly) {display:none}
+[role=status]:not(:empty,.srOnly),.warning,[role=alert] {display:block; margin:12px 0; padding:10px 12px;
   border-radius:6px;background:var(--tint);font-size:.93rem;color:#243f86;overflow-wrap:anywhere}
 [role=alert] {background:#fceceb;color:#8c2626}
 .warning {background:#fff3d9;color:#70460a}
@@ -115,7 +115,13 @@ main>.workspace {min-height:100%;display:flex;flex-direction:column;gap:0}
 .composer>.primary,.composer>.outline {min-height:44px;padding-inline:25px;font-size:1rem}
 .promptHelp {margin:12px 0 22px;gap:12px;align-items:stretch;flex-direction:column}
 .promptHelp>small {padding:12px 16px;background:var(--tint);color:var(--ink);border-radius:7px}
-.agentHeading {margin-bottom:16px}
+.srOnly {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.scopeCue button {padding:2px 0;min-height:28px;color:var(--link);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.applied {max-width:100%;overflow-wrap:anywhere;white-space:normal}
+.resultsHead .actions {min-width:0;max-width:100%}
+.bookmarks li.selected {box-shadow:inset 3px 0 var(--link)}
+dialog.planHost,.planner {scroll-padding-bottom:96px}
+.reading li {scroll-margin-block:12px}
 .submitted,.answer {margin-bottom:12px;overflow-wrap:anywhere}
 .answer {color:var(--ink);max-width:84ch}
 .scopeCue {display:flex;align-items:center;gap:7px;margin:0 0 25px}
@@ -147,7 +153,7 @@ main>.workspace {min-height:100%;display:flex;flex-direction:column;gap:0}
 .settingsBody [role=status] {display:block;margin:12px 0}
 .subset {list-style:decimal;padding:16px 24px;overflow-wrap:anywhere}
 .subset li {margin-bottom:8px}
-.promptHelp small {flex:1;min-width:265px; font-size:.82rem}
+.promptHelp small {flex:1;min-width:265px; font-size:.88rem}
 .promptHelp small svg {width:15px;height:15px;margin-right:5px;vertical-align:-3px}
 .suggest {gap:2px;flex-wrap:wrap;font-size:.86rem;color:var(--muted)}
 .suggest button,.conversation button,.refine button {min-height:32px; padding:5px 8px; color:var(--link);font-size:.89rem}
@@ -213,7 +219,7 @@ a.title:hover,.reading a:hover {text-decoration:underline;color:var(--link)}
 .selection .activity {margin:0 0 0 auto; position:static;border-left:1px solid var(--border);border-radius:0}
 .activity {padding:8px 14px;font-size:.91rem}
 .activity summary {font-weight:610}
-.activity ol {list-style:decimal;padding:9px 15px 0 24px;color:var(--muted);max-height:32vh; overflow:auto;overflow-wrap:anywhere}
+.activity ol {list-style:decimal;padding:9px 15px 0 24px;color:var(--muted);max-height:min(20vh,160px); overflow:auto;overflow-wrap:anywhere}
 .activity li+li {margin-top:4px}
 .selection .activity[open] {flex-basis:100%;border:0}
 .planHost {position:sticky;inset:0 auto auto;max-height:calc(100dvh - var(--bar) - 42px);max-width:100%;width:100%;
@@ -393,7 +399,21 @@ dialog .planner footer {margin-bottom:0}
   .composer>button {flex-basis:100%}
   .mode>button {gap:4px;padding-inline:5px;font-size:.85rem;min-height:40px}
   .mode>button svg {width:15px}
-  .scopeCue {margin-bottom:17px}
+  .scopeCue {margin-bottom:14px;flex-wrap:wrap;gap:4px;line-height:1.45}
+  .scopeCue span {flex-basis:100%}
+  .scopeCue button {padding-block:5px}
+  .agentResults {display:flex;flex-direction:column}
+  .agentResults .conversation {order:1;margin-block:12px}
+  .agentResults .resultsHead {gap:6px}
+  .agentResults .resultsHead h1 {font-size:1.2rem}
+  .agentResults .resultsHead .actions {width:auto;margin-left:auto}
+  .agentResults .submitted,.agentResults .answer {margin-bottom:5px;font-size:.9rem;line-height:1.3}
+  .promptHelp>small {padding:7px 9px;line-height:1.35}
+  .workspace:has(.agentResults) .selection {position:static;max-height:none}
+  .selection .selectedCount {gap:6px}
+  .selection .selectedCount small {margin-left:4px}
+  .agentResults .resultsHead .count {font-size:.86rem}
+  .query input:not([type=checkbox],[type=radio]) {padding-inline:6px}
   .sort {margin-left:auto;font-size:.88rem}
   .sort select {max-width:110px}
   .selection {max-height:41dvh;overflow:auto;padding-bottom:max(8px,env(safe-area-inset-bottom))}
@@ -421,7 +441,7 @@ dialog .planner footer {margin-bottom:0}
   .bookmarks li .grow:has(.mobileFolder) {min-width:0}
   .bookmarks .mobileFolder {display:flex;align-items:center;gap:4px}
   .mobileFolder svg {width:14px;height:14px}
-  .bookmarks small {font-size:.82rem}
+  .bookmarks small {font-size:.87rem}
   .selection {gap:5px;justify-content:space-between;bottom:0;margin:6px -5px 0;border-radius:7px 7px 0 0;box-shadow:0 -4px 8px #16234509}
   .selection strong {font-size:.88rem;flex:1}
   .selection button.icon,.mobile.icon {width:44px}
@@ -451,7 +471,13 @@ dialog .planner footer {margin-bottom:0}
 @media(max-width:370px) {
   .bookmarks .site {display:none}
   .brand {font-size:17px}
-  .mode>button {max-width:115px}
+  .mode>button {max-width:110px}
+  .composer .query>svg {display:none}
+  .composer .query {padding-left:2px}
+  .selection {position:static;max-height:none}
+  .agentResults .resultsHead .count {border:0;padding-left:0}
+  .agentResults .resultsHead .outline {padding:5px}
+  .agentResults .resultsHead h1 {font-size:1.08rem}
 }
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {scroll-behavior:auto!important;animation:none!important;transition:none!important}

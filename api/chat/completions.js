@@ -69,14 +69,17 @@ function task(prompts, scores) {
   const current = prompts.at(-1);
   const next = [];
   let limit;
-  let draft = scores.draft + (group.test(current) ? 0.38 : 0) > Math.max(0.39, scores.find);
+  const siteRequest = /\b(?:w3c|(?:[\w-]+\.)+[a-z]{2,})\b/i.test(current);
+  const continuation = !siteRequest && /^(?:(?:only|just|keep)\s+(?:the\s+)?(?:first|top|official)\b|(?:save|apply|commit)\b)/i.test(current);
+  const organize = (text) => group.test(text) && !/\b(?:no|not|without|don't)\b/i.test(text);
+  let draft = organize(current);
   // Walk back through refinements only, retaining the latest explicit count.
   for (let i = prompts.length - 1; i >= 0; i--) {
     const text = prompts[i];
     const tokens = terms(text);
     next.unshift(...tokens);
     limit ??= text.match(/\b(?:top|first) (\d+)\b/i)?.[1];
-    if (i < prompts.length - 1 && group.test(text)) draft = true;
+    if (continuation && i < prompts.length - 1 && organize(text)) draft = true;
     const refinement = i === prompts.length - 1 && scores.refine > Math.max(0.54, scores.find);
     if (tokens.length && !followUp.test(text) && !refinement) break;
   }
@@ -149,7 +152,7 @@ function decode(messages, tools, scores) {
     return reply('Search unavailable. Try local search or adjust your query.');
   }
   if (!has('reader')) return reply(JSON.stringify({ positions }));
-  if (!positions.length) return reply('No matching sample bookmarks. Try fewer filters or another term.');
+  if (!positions.length) return reply('No matching sample bookmarks. Try another term.');
   if (!draft || !limit) return reply('Found ' + positions.length + ' matching sample ' +
     (positions.length === 1 ? 'bookmark' : 'bookmarks') + '. Ask me to refine the search or make a shelf.');
   return tool('website_propose_shelf', { positions: positions.slice(0, limit), name, purpose: ('Selected links for ' + query).slice(0, 200) });

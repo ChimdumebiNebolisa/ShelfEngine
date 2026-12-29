@@ -159,8 +159,8 @@ export default function ReadingList({ books, topic, revision, close, review, pla
         {running ? <button className="outline" onClick={interrupt}>Stop Gemini Nano</button> :
           <button className="outline" type="button" onClick={arrange} disabled={!goal.trim() || overLimit}>
             <ListOrdered />{support === 'available' ? 'Arrange with Gemini Nano' : 'Set up and run Gemini Nano'}</button>}
-        <small>{support === 'available' ? 'Available on this device' : support === 'downloading' ? 'Chrome is downloading the model' : 'Optional download'} · Uses your goal and saved metadata</small>
-        {support !== 'available' && <small>Setup may take several GB and many minutes. Chrome may continue downloading after you stop.</small>}
+        <small>{support === 'available' ? 'On device' : support === 'downloading' ? 'Downloading' : 'Optional download'} · Uses your goal and saved metadata</small>
+        {support !== 'available' && <small>Several GB, possibly many minutes. Chrome may keep downloading after Stop.</small>}
       </> : <small>Gemini Nano is unavailable in this browser. You can still arrange links by hand.</small>}
     </div>
     <p role="status">{status}</p>

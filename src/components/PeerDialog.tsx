@@ -164,11 +164,11 @@ export default function PeerDialog({ close, review, revision, record, undo }: {
     {consent && <Dialog title="Allow one public lookup?" close={deny}>
       <div className="lookupDetails">
         <p>Load Agent Atlas and search its public directory once. This cannot save a link or change a shelf.</p>
-        <p>ShelfEngine’s model receives the public task, network instructions, tool descriptions and result count. No library data or conversation is shared.</p>
+        <p>ShelfEngine’s off-device model receives the public task, network instructions, tool descriptions and result count. No library data or conversation is shared.</p>
         <dl>
           <dt>Destination</dt><dd>Agent Atlas<small>{consent.endpoint}</small></dd>
           <dt>Purpose</dt><dd>{labels[consent.args.query]}</dd>
-          <dt>Read-only tool</dt><dd>{consent.tool}</dd>
+          <dt>Directory search · read-only tool</dt><dd>{consent.tool}</dd>
           <dt>Public query</dt><dd><pre>{JSON.stringify(consent.args)}</pre></dd>
         </dl>
       </div>

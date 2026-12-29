@@ -9,7 +9,13 @@ import { Site } from './Results';
 import Dialog, { download } from './Dialog';
 import './libraryTools.css';
 
-type Props = { undo?: boolean; close: () => void; refresh: () => Promise<void> };
+type Props = { undo?: boolean; close: () => void; refresh: (outcome?: string) => Promise<unknown> };
+
+function importOutcome(p: ImportPreview) {
+  return 'Import complete. ' + p.added + ' new, ' + p.updated + ' updated, ' + p.removed + ' removed. ' +
+    p.skipped + ' skipped (' + p.duplicates + ' duplicate, ' + p.existing + ' already saved). ' +
+    p.failed + ' invalid (' + p.unsupported + ' unsupported).';
+}
 
 function Review({ plan, chrome = false }: { plan: ImportPreview; chrome?: boolean }) {
   const [limit, show] = useState(3);
@@ -155,7 +161,7 @@ export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?
         {!busy && !noChange && <small>No changes until you confirm.</small>}
         {preview && (!noChange || replace) && <button className={replace ? 'primary destructive' : 'primary'}
           disabled={!!busy || preview.mode !== mode || !!preview.blocked || !!noChange || (replace && (!confirmed || !backup))}
-          onClick={() => act('Importing…', async () => { await commitImport(preview, confirmed); await refresh(); close(); })}>
+          onClick={() => act('Importing…', async () => { await commitImport(preview, confirmed); await refresh(importOutcome(preview)); close(); })}>
           {replace ? 'Replace library' : preview.shelfName ? 'Import shelf' : 'Import ' + preview.added + (preview.added === 1 ? ' link' : ' links')}
         </button>}
       </div>
@@ -163,7 +169,7 @@ export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?
     <div className="import-guide">
       <h2>Your {inExtension ? 'extension' : 'private'} library</h2>
       <div><Monitor /><div><strong>Stored in this browser</strong>
-        <p>Your bookmarks and shelves stay in this {inExtension ? 'extension' : 'browser'}. The website and extension have separate libraries. Transfer shelves manually with JSON.</p>
+        <p>Your bookmarks and shelves stay in this {inExtension ? 'extension' : 'browser'}. The website and extension have separate libraries. To transfer a shelf, export its JSON file and import it in the other library.</p>
       </div></div>
       <div><Search /><div><strong>Search without AI</strong>
         <p>Find links by saved title, URL, site, folder or tag.</p>
@@ -179,7 +185,7 @@ export function ImportDialog({ close, refresh, sample, undo }: Props & { sample?
         <p>HTML includes all bookmarks, tags and potentially sensitive URLs. Export shelves separately.</p>
         {!replace && backupButton}
       </div></div>
-      {!inExtension && <p>Close older ShelfEngine tabs and pause legacy sync before importing. If a previous version shortened links, reimport the original file.</p>}
+      {!inExtension && <p>Close older ShelfEngine tabs and pause syncing in any older version before importing. If a previous version shortened links, reimport the original file.</p>}
     </div>
   </section>;
 }
@@ -223,7 +229,7 @@ export function ChromeDialog({ close, refresh, undo }: Props) {
       if (!preview) set(await chromeSnapshot());
       else {
         await commitImport(preview);
-        await refresh();
+        await refresh(importOutcome(preview));
         close();
       }
     } catch (e) { tell((e as Error).message); }
