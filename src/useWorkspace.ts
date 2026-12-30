@@ -109,8 +109,12 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     if (running.current && !committing.current) cancel();
     const valid = new Set(library.books.map(b => b.id));
     const keep = active.planning && active.pinned?.every(id => valid.has(id));
-    patch({ revision: library.revision, rows: undefined, restoreSearch: false, selected: selected.filter(id => valid.has(id)), proposal: undefined,
-      ...(!keep && { plan: undefined, planning: false, pinned: undefined, sheet: false }), history: [], status: undefined, outcome: undefined, filter: {}, query: '', scroll: 0 });
+    const rerun = !agent && (active.kind === 'library' || active.kind === 'search') && !!(active.rows || active.restoreSearch);
+    patch({ revision: library.revision, rows: rerun ? [] : undefined, restoreSearch: rerun,
+      selected: selected.filter(id => valid.has(id)), proposal: undefined,
+      ...(!keep && { plan: undefined, planning: false, pinned: undefined, sheet: false }), history: [], status: undefined, outcome: undefined,
+      ...(!rerun && { filter: {}, query: '' }), scroll: 0 });
+    if (rerun) void run(active.query, filter, true);
     if (!committing.current) setStatus(active.planning && !keep ? 'A reading source was removed. Select the remaining links to plan again.' : 'Library updated.');
   }, [library.revision, active.revision]);
 
@@ -180,7 +184,8 @@ export function useWorkspace(nav: Navigation, { library, refresh, db }: Library)
     if (busy) cancel();
     nav.reportUndo(undefined);
     setDraft(edit ? { shelfId: edit.id, source: edit.source === 'agent' ? 'agent' : 'manual',
-      name: edit.name, purpose: edit.purpose, orderSource: edit.orderSource, bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
+      name: edit.name, purpose: edit.purpose, purposeEdited: edit.purposeEdited, orderSource: edit.orderSource,
+      bookmarkIds: edit.bookmarkIds, baseRevision: library.revision }
       : { name: '', purpose: '', bookmarkIds: ids, baseRevision: library.revision, source: 'manual' });
   }
 

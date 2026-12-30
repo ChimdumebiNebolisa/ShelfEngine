@@ -371,3 +371,53 @@ test('keeps a destination shelf’s written purpose when reordering a reading pl
   await button(page, 'Move up Testing guide').click();
   await expect(page.getByLabel('Purpose')).toHaveValue('Before shipping');
 });
+
+test('preserves edits to a generated purpose through the planner and reload', async ({ page }) => {
+  await seed(page);
+  await button(page, 'Plan a reading list').click();
+  await button(page, 'Review reading list').click();
+  const purpose = page.getByLabel('Purpose');
+  const note = (await purpose.inputValue()) + '. Read together on Friday';
+  await purpose.fill(note);
+  await button(page, 'Back to plan').click();
+  await button(page, 'Review reading list').click();
+  await expect(purpose).toHaveValue(note);
+  await page.reload();
+  await page.getByRole('button', { name: /^Move down / }).first().click();
+  await expect(purpose).toHaveValue(note);
+  await button(page, 'Create shelf').click();
+  await expect(page.locator('.purpose')).toHaveText(note);
+  await page.reload();
+  await button(page, 'Edit shelf').click();
+  await page.getByRole('button', { name: /^Move down / }).first().click();
+  await expect(purpose).toHaveValue(note);
+});
+
+test('reruns a submitted local search after importing new bookmarks in another tab', async ({ page }) => {
+  await seed(page);
+  await button(page, 'New tab').click();
+  await button(page, 'New search').click();
+  const input = page.getByLabel('Search your library');
+  await input.fill('Testing');
+  await input.press('Enter');
+  await expect(page.locator('.bookmarks a')).toHaveCount(2);
+  const panel = await choose(page, replacement.replace('Another link', 'Testing fixture'));
+  await button(panel, 'Import 1 link').click();
+  await expect(page.locator('.bookmarks a')).toHaveCount(4);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Testing', exact: true }).click();
+  await expect(input).toHaveValue('Testing');
+  await expect(page.locator('.bookmarks a')).toHaveCount(3);
+  await expect(page.locator('.bookmarks a')).toContainText(['Testing fixture']);
+
+  await button(page, 'Filters').click();
+  await page.getByLabel('Domain').selectOption('other.test');
+  await expect(page.locator('.bookmarks a')).toHaveText(['Testing fixture']);
+  const more = file('<dt><a href="https://other.test/next">Testing again</a>');
+  await button(await choose(page, more), 'Import 1 link').click();
+  await expect(page.locator('.bookmarks a')).toHaveCount(5);
+  await page.getByRole('tab', { name: 'Testing', exact: true }).click();
+  await expect(page.locator('.bookmarks a')).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator('.bookmarks a')).toHaveCount(2);
+});

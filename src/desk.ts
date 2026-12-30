@@ -87,7 +87,8 @@ function readDraft(d: ShelfDraft | undefined, revision: number, books: Set<numbe
       (d.shelfId !== undefined && !shelves.some(s => s.id === d.shelfId)))) return;
   const { name, purpose, baseRevision, bookmarkIds, source, shelfId } = d;
   const orderSource = d.orderSource && ['nano','rules','edited'].includes(d.orderSource) ? d.orderSource : undefined;
-  return { name, purpose, baseRevision, bookmarkIds, source, shelfId, orderSource };
+  return { name, purpose, baseRevision, bookmarkIds, source, shelfId, orderSource,
+    ...(d.purposeEdited === true && { purposeEdited: true }) };
 }
 
 export function restore(raw: string | null, revision: number, books: Set<number>, shelves: Shelf[], sample = isSample): Desk {
@@ -113,27 +114,27 @@ export function restore(raw: string | null, revision: number, books: Set<number>
         t.activity.push('Restored draft. Review this list again before saving.');
       }
       if (!t.agent && string(r.query, 500)) t.text = t.query = r.query;
+      const local = !t.agent && (t.kind === 'library' || t.kind === 'search') && string(r.query, 500);
+      // Recompute submitted searches after an import or when a relative date window moves.
+      const rolling = r.filter?.dateRange === '7d' || r.filter?.dateRange === '30d';
+      if (local && (r.restoreSearch === true || ((rolling || r.revision !== revision) && Array.isArray(r.rows)) ||
+          (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
+        t.restoreSearch = true;
+        t.rows = [];
+      }
+      if (local && r.filter && (r.revision === revision || t.restoreSearch)) {
+        if (string(r.filter.folder, 500)) t.filter.folder = r.filter.folder;
+        if (string(r.filter.domain, 500)) t.filter.domain = r.filter.domain;
+        if (['any','7d','30d'].includes(r.filter.dateRange)) t.filter.dateRange = r.filter.dateRange;
+      }
       if (r.revision === revision) {
         if (r.sort === 'title') t.sort = 'title';
         if (Number.isFinite(r.scroll)) t.scroll = Math.max(0, Math.min(r.scroll, 1e6));
         if (Number.isInteger(r.limit)) t.limit = Math.max(40, Math.min(r.limit, books.size));
         if (validIds(r.selected, books)) t.selected = r.selected;
-        // Relative windows change even when the database revision has not.
-        const rolling = r.filter?.dateRange === '7d' || r.filter?.dateRange === '30d';
-        // Older sessions did not mark cached results truncated at the limit.
-        if (!t.agent && (t.kind === 'library' || t.kind === 'search') && string(r.query, 500) &&
-            (r.restoreSearch === true || (rolling && Array.isArray(r.rows)) ||
-             (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
-          t.restoreSearch = true;
-          t.rows = [];
-        } else if (!t.agent && validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({
+        if (local && !t.restoreSearch && validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({
           id, why: Array.isArray(r.evidence) && string(r.evidence[i], 180) ? r.evidence[i] : '',
         }));
-        if (!t.agent && r.filter) {
-          if (string(r.filter.folder, 500)) t.filter.folder = r.filter.folder;
-          if (string(r.filter.domain, 500)) t.filter.domain = r.filter.domain;
-          if (['any','7d','30d'].includes(r.filter.dateRange)) t.filter.dateRange = r.filter.dateRange;
-        }
         if (validIds(r.pinned, books, 12) && r.pinned.length) {
           t.pinned = r.pinned; t.planning = r.planning === true; t.sheet = t.planning;
         }

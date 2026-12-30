@@ -46,3 +46,14 @@ it('refreshes oversized and legacy capped local results without replaying public
   expect(raw).not.toContain('public request');
   expect(restore(raw, 5, ids, []).tabs[0].restoreSearch).toBeFalsy();
 });
+
+it('refreshes submitted local filters after an import without replaying an agent or a draft', () => {
+  const local = tab('search', 5, { rows: [], filter: { domain: 'example.test' } });
+  const agent = tab('search', 5, { agent: true, query: 'public request', rows: [] });
+  const draft = tab('search', 5, { text: 'not submitted' });
+  const raw = encode({ tabs: [local, agent, draft], current: local.id }, 'before-import', 'sample');
+  const { tabs } = restore(raw, 6, new Set([1]), [], true);
+  expect(tabs[0]).toMatchObject({ restoreSearch: true, rows: [], filter: { domain: 'example.test' } });
+  expect(tabs[1].restoreSearch).toBeFalsy();
+  expect(tabs[2].restoreSearch).toBeFalsy();
+});

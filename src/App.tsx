@@ -7,7 +7,7 @@ import { duplicateGroups, usable } from './research';
 import { inExtension } from './db';
 import { useScope } from './scope';
 import Help from './components/Help';
-import { exportShelf } from './shelves';
+import { exportShelf, hasAutomaticPurpose } from './shelves';
 import { useWorkspace, useLibrary, type Library as BookStore } from './useWorkspace';
 import { useDesk, type Navigation } from './desk';
 import { Tabs } from './components/Tabs';
@@ -273,7 +273,10 @@ function Pane({ store, nav, groups, modal, show, imported, files, label, switchM
         draft.name = resume.name;
         draft.baseRevision = resume.baseRevision;
         draft.shelfId = resume.shelfId;
-        if (!resume.purpose.startsWith('Reading order · ')) draft.purpose = resume.purpose;
+        if (!hasAutomaticPurpose(resume)) {
+          draft.purpose = resume.purpose;
+          draft.purposeEdited = resume.purposeEdited;
+        }
       }
       open('review', { draft, plan, parent: t.id, activity: [...activity, ...steps] });
     }} /> : null;

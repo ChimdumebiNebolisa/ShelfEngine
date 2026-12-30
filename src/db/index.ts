@@ -33,6 +33,7 @@ export interface Shelf {
   id: string;
   name: string;
   purpose: string;
+  purposeEdited?: boolean;
   bookmarkIds: number[];
   source: 'manual' | 'agent' | 'import';
   orderSource?: 'nano' | 'rules' | 'edited';

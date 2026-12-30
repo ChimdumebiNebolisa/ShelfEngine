@@ -5,7 +5,7 @@ import { Evidence, OrderButtons, useOrderDrag } from './ReadingList';
 import { usable } from '../research';
 import type { Plan } from '../desk';
 import { useEffect, useRef, useState } from 'react';
-import type { ShelfDraft } from '../shelves';
+import { hasAutomaticPurpose, type ShelfDraft } from '../shelves';
 import type { Bookmark, Shelf } from '../db';
 import Dialog, { download } from './Dialog';
 
@@ -31,14 +31,12 @@ export function Review({ draft, revision, books, shelves, change, approve, cance
   const removed = original?.bookmarkIds.filter(id => !ids.includes(id)) ?? [];
   const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!locked) nameField.current?.focus({preventScroll:true}); }, []);
-  const [customPurpose, customize] = useState(false);
   const [movement, announce] = useState('');
   function update(from: number, to?: number) {
     const bookmarkIds = ids.slice();
     const [id] = bookmarkIds.splice(from, 1);
     if (to !== undefined) bookmarkIds.splice(to, 0, id);
-    const automatic = !customPurpose && purpose.startsWith('Reading order · ');
-    change({ ...draft, bookmarkIds, purpose: automatic ? '' : purpose, source: 'manual', orderSource: 'edited' });
+    change({ ...draft, bookmarkIds, purpose: hasAutomaticPurpose(draft) ? '' : purpose, source: 'manual', orderSource: 'edited' });
     announce(to === undefined ? bookmarkIds.length + ' remaining.' : 'Moved to position ' + (to + 1) + ' of ' + ids.length + '.');
   }
   const drag = useOrderDrag(update);
@@ -58,9 +56,8 @@ export function Review({ draft, revision, books, shelves, change, approve, cance
         <select value="" onChange={e => {
           const target = shelves.find(s => s.id === e.target.value);
           if (!target) return;
-          customize(false);
           change({ ...draft, shelfId: target.id, name: target.name, source: 'manual', orderSource: 'edited',
-            purpose: target.purpose.startsWith('Reading order · ') ? '' : target.purpose,
+            purpose: hasAutomaticPurpose(target) ? '' : target.purpose, purposeEdited: true,
             bookmarkIds: [...new Set([...target.bookmarkIds, ...ids])] });
           nameField.current?.focus();
         }}>
@@ -69,7 +66,7 @@ export function Review({ draft, revision, books, shelves, change, approve, cance
         <small>Choosing a shelf loads its own name, purpose and links first.</small>
       </label>}
       <label>Shelf name<input ref={nameField} value={name} maxLength={100} placeholder="Give this shelf a name" onChange={e => change({ ...draft, name: e.target.value })} /></label>
-      <label>Purpose<input value={purpose} maxLength={500} placeholder="What will you use it for?" onChange={e => { customize(true); change({ ...draft, purpose: e.target.value }); }} /></label>
+      <label>Purpose<input value={purpose} maxLength={500} placeholder="What will you use it for?" onChange={e => change({ ...draft, purpose: e.target.value, purposeEdited: true })} /></label>
     </fieldset>
     <p className="orderSummary" aria-live="polite">{order}{movement && ' · ' + movement}</p>
     <ol className="review">
