@@ -304,3 +304,59 @@ test('after replacement a restored review flags missing links before allowing ap
   await expect(page.locator('h1')).toHaveText('Recovery');
   await expect(page.locator('.bookmarks a')).toHaveText(['Testing checklist']);
 });
+
+test('rejects an incomplete small ShelfEngine backup before a replacement', async ({ page }) => {
+  await seed(page);
+  await button(page, 'Import & backup').click();
+  const backup = await download(page, 'Back up bookmarks');
+  const end = backup.indexOf('</a>') + 4;
+  expect(end).toBeGreaterThan(4);
+  const panel = imports(page);
+  await panel.getByLabel('Choose bookmarks file').setInputFiles({
+    name: 'partial.html', mimeType: 'text/html', buffer: Buffer.from(backup.slice(0, end)),
+  });
+  await expect(panel.getByRole('alert')).toContainText('complete ShelfEngine');
+  await expect(panel.getByRole('radio', { name: /Replace/ })).toHaveCount(0);
+  await button(panel, 'Cancel').click();
+  await expect(page.locator('.bookmarks a')).toHaveCount(3);
+});
+
+test('refreshes relative date filters on reload when saved links age out', async ({ page }) => {
+  const now = Date.now();
+  await page.clock.setFixedTime(now);
+  const then = Math.floor(now / 1000) - 6 * 86400;
+  const data = file('<dt><a href="https://old.test/" add_date="' + then + '">Older</a>' +
+    '<dt><a href="https://new.test/" add_date="' + Math.floor(now / 1000) + '">Newer</a>');
+  const panel = await choose(page, data);
+  await button(panel, 'Import 2 links').click();
+  await button(page, 'Filters').click();
+  await page.getByLabel('Date saved').selectOption('7d');
+  await expect(page.locator('.count')).toHaveText('2 matching links');
+  await page.clock.setFixedTime(now + 2 * 86400000);
+  await page.reload();
+  await expect(page.locator('.count')).toHaveText('1 matching link');
+  await expect(page.locator('.bookmarks a')).toHaveText(['Newer']);
+});
+
+test('keeps an over-capacity reading review editable across reload without saving it', async ({ page }) => {
+  const links = Array.from({ length: 100 }, (_, i) => ({ title: 'Item ' + i, url: 'https://full.test/' + i }));
+  const shelf = { version: 1, name: 'Full shelf', purpose: '', provenance: 'manual', links };
+  await button(await choose(page, JSON.stringify(shelf), 'json'), 'Import shelf').click();
+  await expect(imports(page)).toHaveCount(0);
+  await button(await choose(page, replacement.replace('<a ', '<a add_date="1700000000" ')), 'Import 1 link').click();
+  await page.getByRole('checkbox', { name: 'Select Another link' }).check();
+  await button(page, 'Plan selected links (1)').click();
+  await button(page, 'Review reading list').click();
+  await page.getByLabel('Destination').selectOption({ label: 'Add to Full shelf' });
+  await expect(page.locator('.review li')).toHaveCount(101);
+  await page.getByLabel('Shelf name').fill('Unfinished merge');
+  await page.reload();
+  await expect(page.getByLabel('Shelf name')).toHaveValue('Unfinished merge');
+  await expect(page.locator('.review li')).toHaveCount(101);
+  await expect(button(page, 'Save changes')).toBeDisabled();
+  await button(page, 'Remove Item 0').click();
+  await button(page, 'Save changes').click();
+  await expect(page.locator('h1')).toHaveText('Unfinished merge');
+  await expect(page.locator('.bookmarks a')).toHaveCount(100);
+  await expect(page.locator('.bookmarks a').last()).toHaveText('Another link');
+});

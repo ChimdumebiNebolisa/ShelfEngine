@@ -1,7 +1,7 @@
 import { db as defaultDb, checkRevision, type ShelfDb, libraryRevision, type Bookmark } from '../db';
 import { invalidateMiniIndex } from '../search/miniIndex';
 import { parseShelf } from '../shelves/portable';
-import { buildBookmarksHtml } from './exportBookmarks';
+import { backupHeader, buildBookmarksHtml } from './exportBookmarks';
 import { getDomain, isSafeUrl } from './normalizeUrl';
 import { importLimit, parseBookmarksHtml, readLargeBackup, type ParsedBookmark } from './parseBookmarksHtml';
 
@@ -57,8 +57,9 @@ export async function previewImport(input: string | File, mode: ImportMode = 'me
   if (typeof input !== 'string') {
     if (!/\.(html?|json)$/i.test(input.name)) throw new Error('Choose a browser HTML export or a ShelfEngine shelf JSON file.');
     const json = /\.json$/i.test(input.name);
-    if (input.size > importLimit) {
-      if (json) throw new Error('Choose a file no larger than 12 MB.');
+    if (json && input.size > importLimit) throw new Error('Choose a file no larger than 12 MB.');
+    // The browser HTML parser silently closes truncated lists. Validate our own files at every size.
+    if (!json && (input.size > importLimit || await input.slice(0, backupHeader.length).text() === backupHeader)) {
       return previewRows(db, await readLargeBackup(input), mode);
     }
     const text = await input.text();

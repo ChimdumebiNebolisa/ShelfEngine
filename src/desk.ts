@@ -76,9 +76,10 @@ function validIds(ids: unknown, books: Set<number>, bound = 100): ids is number[
   return Array.isArray(ids) && ids.length <= bound && ids.every(id => books.has(id)) && new Set(ids).size === ids.length;
 }
 function readDraft(d: ShelfDraft | undefined, revision: number, books: Set<number>, shelves: Shelf[]): ShelfDraft | undefined {
+  // A draft can combine two sets of 100 links before the user trims it for approval.
   if (!d || !string(d.name, 100) || !string(d.purpose, 500) || !['agent','manual'].includes(d.source) ||
       !Number.isSafeInteger(d.baseRevision) || d.baseRevision < 0 || d.baseRevision > revision ||
-      !Array.isArray(d.bookmarkIds) || d.bookmarkIds.length > 100 || new Set(d.bookmarkIds).size !== d.bookmarkIds.length ||
+      !Array.isArray(d.bookmarkIds) || d.bookmarkIds.length > 200 || new Set(d.bookmarkIds).size !== d.bookmarkIds.length ||
       d.bookmarkIds.some(id => !Number.isSafeInteger(id) || id <= 0) ||
       (d.shelfId !== undefined && !string(d.shelfId, 100))) return;
   // Missing references are visible in stale reviews, which cannot be saved until rechecked.
@@ -117,9 +118,12 @@ export function restore(raw: string | null, revision: number, books: Set<number>
         if (Number.isFinite(r.scroll)) t.scroll = Math.max(0, Math.min(r.scroll, 1e6));
         if (Number.isInteger(r.limit)) t.limit = Math.max(40, Math.min(r.limit, books.size));
         if (validIds(r.selected, books)) t.selected = r.selected;
+        // Relative windows change even when the database revision has not.
+        const rolling = r.filter?.dateRange === '7d' || r.filter?.dateRange === '30d';
         // Older sessions did not mark cached results truncated at the limit.
         if (!t.agent && (t.kind === 'library' || t.kind === 'search') && string(r.query, 500) &&
-            (r.restoreSearch === true || (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
+            (r.restoreSearch === true || (rolling && Array.isArray(r.rows)) ||
+             (r.restoreSearch === undefined && r.rows?.length === savedResultLimit))) {
           t.restoreSearch = true;
           t.rows = [];
         } else if (!t.agent && validIds(r.rows, books, savedResultLimit)) t.rows = r.rows.map((id: number, i: number) => ({

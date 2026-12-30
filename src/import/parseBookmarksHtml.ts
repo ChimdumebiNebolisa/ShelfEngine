@@ -41,10 +41,11 @@ export function parseBookmarksHtml(html: string): ParsedBookmark[] {
   });
 }
 
-// A backup can combine many valid imports. Read only our exporter’s exact format
-// above the ordinary file limit, without creating one giant DOM tree.
+// Validate our exporter's exact format without creating one giant DOM tree.
 export async function readLargeBackup(file: Blob): Promise<ParsedBookmark[]> {
-  const invalid = new Error('Choose a complete ShelfEngine HTML backup or a file no larger than 12 MB.');
+  const invalid = new Error(file.size > importLimit
+    ? 'Choose a complete ShelfEngine HTML backup or a file no larger than 12 MB.'
+    : 'Choose a complete ShelfEngine HTML backup. This file is incomplete or has changed.');
   if (await file.slice(0, backupHeader.length).text() !== backupHeader) throw invalid;
   const reader = file.slice(backupHeader.length).stream().pipeThrough(new TextDecoderStream('utf-8', { fatal: true })).getReader();
   const rows: ParsedBookmark[] = [];
