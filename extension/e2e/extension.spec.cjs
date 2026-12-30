@@ -214,6 +214,10 @@ test('real toolbar invocation fills title, cancels cleanly, saves to shared Inde
     await expect.poll(async () => (await library(workspace)).map(row => row.url)).toEqual([targetUrl, otherUrl]);
     await workspace.bringToFront();
     await workspace.reload();
+    await expect(workspace.getByRole('tab', { name: tag, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(query).toHaveValue(tag);
+    await expect(workspace.locator('.bookmarks a')).toHaveText([safeTitle]);
+    await workspace.getByRole('tab', { name: 'All bookmarks', exact: true }).click();
     await expect(workspace.getByRole('link', { name: safeTitle })).toHaveAttribute('href', targetUrl);
     await expect(workspace.getByRole('link', { name: targetTitle })).toHaveAttribute('href', otherUrl);
     await checkQuiet(run);
