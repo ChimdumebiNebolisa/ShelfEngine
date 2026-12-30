@@ -213,3 +213,30 @@ test('a competing shelf save leaves the review recoverable and requires a fresh 
   await expect(page.locator('h1')).toHaveText('Unfinished draft');
   await expect(page.locator('.bookmarks a')).toHaveText(links);
 });
+
+test('opens an initialized sample when the seed file is unavailable', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.bookmarks a').first()).toBeVisible();
+  const titles = await page.locator('.bookmarks a').allTextContents();
+  await page.route('**/sample-bookmarks.html', route => route.abort());
+  await page.reload();
+  await expect(page.locator('.bookmarks a')).toHaveText(titles);
+});
+
+test('opening an import URL with twelve tabs preserves the existing session', async ({ page }) => {
+  await page.goto('/?library=private');
+  await expect(page.getByRole('tab')).toHaveCount(1);
+  for (let i = 1; i < 12; i++) {
+    await button(page, 'New tab').click();
+    await button(page, 'New search').click();
+  }
+  const tabs = page.getByRole('tab');
+  await expect(tabs).toHaveCount(12);
+  const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.id));
+  await page.goto('/import?library=private');
+  await expect(tabs).toHaveCount(12);
+  await expect(page.getByText(/Close a tab before opening another/)).toBeVisible();
+  await page.reload();
+  await expect(tabs).toHaveCount(12);
+  expect(await tabs.evaluateAll(nodes => nodes.map(node => node.id))).toEqual(ids);
+});

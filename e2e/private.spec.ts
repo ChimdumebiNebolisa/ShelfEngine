@@ -360,3 +360,14 @@ test('keeps an over-capacity reading review editable across reload without savin
   await expect(page.locator('.bookmarks a')).toHaveCount(100);
   await expect(page.locator('.bookmarks a').last()).toHaveText('Another link');
 });
+
+test('keeps a destination shelf’s written purpose when reordering a reading plan', async ({ page }) => {
+  await seed(page);
+  await button(await review(page), 'Create shelf').click();
+  await button(page, 'Plan a reading list').click();
+  await button(page, 'Review reading list').click();
+  await page.getByLabel('Destination').selectOption({ label: 'Add to Sprint review' });
+  await expect(page.getByLabel('Purpose')).toHaveValue('Before shipping');
+  await button(page, 'Move up Testing guide').click();
+  await expect(page.getByLabel('Purpose')).toHaveValue('Before shipping');
+});

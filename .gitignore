@@ -1,6 +1,7 @@
 node_modules
 dist
 .cursor
+sheetjs
 
 # Extension build artifacts (run `npm run build:extension` to generate)
 extension/background.js
